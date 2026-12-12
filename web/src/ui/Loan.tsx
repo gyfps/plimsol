@@ -3,7 +3,7 @@
 // and the rescue, built by Kamino and signed by the owner's wallet.
 
 import { useState } from 'react';
-import type { Assessment } from '../lib/data';
+import { LEVEL_NAME, type Assessment } from '../lib/data';
 import { Gauge } from './Gauge';
 import { buildTx, confirm, send } from '../lib/check';
 import { b64ToBytes, bytesToB64, signAll, type Connected } from '../lib/wallet';
@@ -13,7 +13,6 @@ const pct = (x: number | null | undefined, d = 1) => (x == null || !isFinite(x) 
 const usd = (x: number) => (x >= 1e6 ? `$${(x / 1e6).toFixed(2)}M` : x >= 1e4 ? `$${(x / 1e3).toFixed(1)}k` : `$${x.toLocaleString('en-US', { maximumFractionDigits: x < 100 ? 2 : 0 })}`);
 const price = (x: number) => (x >= 100 ? `$${x.toFixed(2)}` : x >= 1 ? `$${x.toFixed(3)}` : `$${x.toPrecision(4)}`);
 const date = (day: number) => new Date(day * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-export const LEVEL_NAME = { calm: 'Calm', watch: 'Watch', act: 'Act now', liquidatable: 'Liquidatable' } as const;
 
 export function Loan({ a, conn }: { a: Assessment; conn: Connected | null }) {
   const legs = (xs: Assessment['deposits']) => xs.map((x) => `${usd(x.usd)} ${x.symbol}`).join(' + ');

@@ -41,3 +41,4 @@ export const loadBoard = () => getJson<Board>('board.json');
 export const loadLog = () => getJson<{ events: LogEvent[] }>('log.json').catch(() => ({ events: [] as LogEvent[] }));
 export const loadMarkets = () => getJson<Markets>('markets.json');
 export const loadHistory = () => getJson<History>('history.json');
+export const LEVEL_NAME = { calm: 'Calm', watch: 'Watch', act: 'Act now', liquidatable: 'Liquidatable' } as const;

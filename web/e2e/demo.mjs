@@ -1,4 +1,4 @@
-// Records the demo video against the built site with live data. Frames come from Chrome's
+// Records the demo video against the built site with live data (Plimsol). Frames come from Chrome's
 // screencast; captions are rendered into their own band below the page and assembled by
 // e2e/assemble.sh. The stand-in wallet is a real mainnet address (read-only) and signs nothing.
 //
@@ -8,7 +8,10 @@ import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const SITE = process.env.URL || 'http://localhost:4173/';
-const OWNER = process.env.DEMO_OWNER || '';
+// The owner of the loan closest to its line, from the agent's board: a real mainnet wallet.
+const B = await (await fetch('https://raw.githubusercontent.com/gyfps/plimsol/main/data/board.json')).json();
+const pick = B.loans.find((l) => l.verdict.level !== 'calm' && l.debtUsd > 1000) ?? B.loans[0];
+const OWNER = process.env.DEMO_OWNER || pick.owner;
 const out = 'e2e/demo';
 await mkdir(`${out}/frames`, { recursive: true });
 
@@ -24,7 +27,7 @@ if (OWNER) {
       features: {
         'standard:connect': { version: '1.0.0', connect: async () => ({ accounts: [account] }) },
         'standard:events': { version: '1.0.0', on: () => () => {} },
-        'solana:signTransaction': { version: '1.0.0', supportedTransactionVersions: ['legacy', 0], signTransaction: async () => { throw new Error('Demo wallet: declined'); } },
+        'solana:signTransaction': { version: '1.0.0', supportedTransactionVersions: ['legacy', 0], signTransaction: async () => { await new Promise((r) => setTimeout(r, 4000)); throw new Error('Demo wallet: this recording signs nothing'); } },
       },
     };
     const register = (cb) => cb.register(wallet);
@@ -46,13 +49,13 @@ cdp.on('Page.screencastFrame', async ({ data, sessionId }) => {
   await cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
 });
 
-const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-21 -1434 6258 1459"><g transform="scale(1,-1)"><path d="M386 728V286Q386 226 408.5 181.5Q431 137 474.5 112.5Q518 88 581 88Q652 88 702.5 126.0Q753 164 780.0 242.5Q807 321 807 440Q807 547 777.5 618.5Q748 690 693.5 725.5Q639 761 564 761Q521 761 478.5 754.0Q436 747 398 733Q392 730 386 728Z" fill="#2445b5"/><path d="M297 56 176 -18 106 -4 140 219V1186Q125 1203 102.5 1219.5Q80 1236 49.0 1253.5Q18 1271 -21 1288V1335L365 1434H402L386 1230V822Q397 828 409 834Q461 860 507.0 877.5Q553 895 594.5 904.0Q636 913 674 913Q803 913 890.5 860.0Q978 807 1022.5 711.0Q1067 615 1067 488Q1067 365 1027.5 269.5Q988 174 919.0 108.5Q850 43 760.5 9.0Q671 -25 572 -25Q514 -25 461.5 -14.0Q409 -3 358 22Q328 36 297 56Z M386 728V286Q386 226 408.5 181.5Q431 137 474.5 112.5Q518 88 581 88Q652 88 702.5 126.0Q753 164 780.0 242.5Q807 321 807 440Q807 547 777.5 618.5Q748 690 693.5 725.5Q639 761 564 761Q521 761 478.5 754.0Q436 747 398 733Q392 730 386 728Z M1712 549V648Q1712 718 1676.5 757.0Q1641 796 1559 796Q1525 796 1490 790Q1474 787 1460 783Q1458 768 1455 755Q1448 721 1439.5 698.0Q1431 675 1420 661Q1404 639 1375.5 628.0Q1347 617 1312 617Q1268 617 1244.5 634.5Q1221 652 1221 680Q1221 719 1257.0 759.0Q1293 799 1355.0 833.0Q1417 867 1495.5 888.0Q1574 909 1659 909Q1771 909 1836.5 875.5Q1902 842 1929.5 781.0Q1957 720 1957 636V193Q1957 165 1965.5 146.5Q1974 128 1990.0 119.0Q2006 110 2030 110Q2050 110 2074.0 116.5Q2098 123 2122 137V70Q2073 26 2016.0 1.5Q1959 -23 1909 -23Q1845 -23 1803.5 2.5Q1762 28 1742 77Q1725 117 1720 169Q1703 115 1673 76Q1635 26 1581.0 1.0Q1527 -24 1462 -24Q1348 -24 1278.0 35.0Q1208 94 1208 211Q1208 269 1231.5 317.0Q1255 365 1316.0 407.0Q1377 449 1487 487Q1578 518 1712 549Z M1712 456Q1650 442 1607 427Q1543 404 1509.0 379.0Q1475 354 1462.0 325.5Q1449 297 1449 263Q1449 197 1481.5 165.5Q1514 134 1569 134Q1609 134 1641.5 153.5Q1674 173 1693.0 205.0Q1712 237 1712 275Z M2717 913Q2817 913 2876.5 892.0Q2936 871 2962.5 838.5Q2989 806 2989 770Q2989 735 2973.0 708.0Q2957 681 2929.5 666.0Q2902 651 2869 651Q2840 651 2813.5 666.5Q2787 682 2762.0 705.0Q2737 728 2713.0 751.0Q2689 774 2664.5 789.5Q2640 805 2615 805Q2562 805 2517.5 776.0Q2473 747 2445.5 685.5Q2418 624 2418 526Q2418 404 2455.0 321.5Q2492 239 2561.5 197.0Q2631 155 2728 155Q2792 155 2849.5 173.5Q2907 192 2965 232L2991 176Q2928 107 2866.5 62.5Q2805 18 2742.5 -3.0Q2680 -24 2615 -24Q2485 -24 2388.0 33.0Q2291 90 2238.0 191.0Q2185 292 2185 422Q2185 525 2220.5 614.5Q2256 704 2323.5 771.0Q2391 838 2490.5 875.5Q2590 913 2717 913Z M3452 97 3581 50V0H3072V50L3207 99V1186Q3192 1203 3169.5 1219.5Q3147 1236 3116.0 1253.5Q3085 1271 3046 1288V1335L3433 1434H3469L3452 1230V549H3577L3842 795L3714 835V889H4133V835L3997 794L3738 569L4096 99L4210 49V0H3735V49L3815 87L3546 438H3452Z M4654 913Q4773 913 4855.0 864.0Q4937 815 4983.0 720.5Q5029 626 5039 490H4443Q4445 385 4483 311Q4522 233 4595.5 193.5Q4669 154 4770 154Q4815 154 4855.5 162.0Q4896 170 4935.0 187.0Q4974 204 5013 230L5039 175Q4980 113 4919.0 68.5Q4858 24 4792.0 0.0Q4726 -24 4653 -24Q4520 -24 4420.0 34.0Q4320 92 4264.5 195.0Q4209 298 4209 431Q4209 566 4261.5 675.5Q4314 785 4413.5 849.0Q4513 913 4654 913Z M4447 583 4795 597Q4789 654 4776 695Q4757 752 4722.0 780.5Q4687 809 4635 809Q4578 809 4534.5 778.0Q4491 747 4467 680Q4453 639 4447 583Z M5865 94Q5822 67 5789 48Q5738 19 5699.5 3.0Q5661 -13 5629.5 -18.5Q5598 -24 5565 -24Q5437 -24 5349.5 29.5Q5262 83 5218.0 179.0Q5174 275 5174 401Q5174 524 5215.0 619.0Q5256 714 5327.5 779.5Q5399 845 5490.5 879.0Q5582 913 5682 913Q5737 913 5787 905Q5820 900 5855 890V1203Q5841 1219 5818.5 1234.0Q5796 1249 5767.5 1263.5Q5739 1278 5707 1292V1338L6081 1434H6116L6101 1229V177Q6111 167 6127.0 155.5Q6143 144 6162.0 133.0Q6181 122 6200.0 113.5Q6219 105 6237 99V59L5921 -22H5889Z M5855 612Q5855 697 5808.5 750.0Q5762 803 5668 803Q5594 803 5541.0 765.0Q5488 727 5460.5 650.5Q5433 574 5433 458Q5433 347 5463.0 273.5Q5493 200 5547.5 164.0Q5602 128 5677 128Q5736 128 5795 145Q5825 154 5855 168Z" fill="#19212b"/></g></svg>';
+const MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-20 -860 3706 1028"><defs><linearGradient id="sol" gradientUnits="userSpaceOnUse" x1="1957" y1="0" x2="3666" y2="0"><stop offset="0" stop-color="#9945ff"/><stop offset="1" stop-color="#0fd68e"/></linearGradient></defs><path d="M65 173V-526H166L176 -456H183Q209 -497 251.0 -517.5Q293 -538 344 -538Q409 -538 455.5 -509.0Q502 -480 527.5 -419.0Q553 -358 553 -262Q553 -168 527.0 -107.0Q501 -46 455.5 -17.0Q410 12 351 12Q315 12 285.0 4.0Q255 -4 232.0 -20.5Q209 -37 193 -61H187V173ZM306 -93Q351 -93 377.5 -110.5Q404 -128 415.5 -164.0Q427 -200 427 -255V-269Q427 -325 415.5 -361.5Q404 -398 377.5 -415.5Q351 -433 306 -433Q265 -433 238.5 -414.0Q212 -395 199.5 -358.5Q187 -322 187 -269V-257Q187 -218 194.0 -187.5Q201 -157 215.5 -136.0Q230 -115 252.5 -104.0Q275 -93 306 -93Z M657 0V-723H779V0Z M909 -607V-723H1031V-607ZM909 0V-526H1031V0Z M1161 0V-526H1263L1273 -456H1280Q1297 -480 1319.0 -498.5Q1341 -517 1369.5 -527.5Q1398 -538 1432 -538Q1478 -538 1514.0 -519.0Q1550 -500 1570 -456H1577Q1594 -480 1617.0 -498.5Q1640 -517 1670.0 -527.5Q1700 -538 1735 -538Q1782 -538 1818.0 -521.0Q1854 -504 1875.0 -465.0Q1896 -426 1896 -361V0H1774V-336Q1774 -363 1768.0 -381.5Q1762 -400 1751.5 -410.5Q1741 -421 1725.5 -426.0Q1710 -431 1692 -431Q1663 -431 1640.0 -415.0Q1617 -399 1603.5 -371.0Q1590 -343 1590 -306V0H1468V-336Q1468 -363 1462.0 -381.5Q1456 -400 1445.5 -410.5Q1435 -421 1419.5 -426.0Q1404 -431 1386 -431Q1357 -431 1333.5 -415.0Q1310 -399 1296.5 -371.0Q1283 -343 1283 -306V0Z" fill="#13212e"/><path d="M2227 12Q2170 12 2127.0 -0.5Q2084 -13 2055.0 -35.0Q2026 -57 2011.5 -86.5Q1997 -116 1997 -151Q1997 -156 1997.5 -160.0Q1998 -164 1998 -166H2118V-158Q2119 -131 2135.0 -114.5Q2151 -98 2177.0 -91.0Q2203 -84 2232 -84Q2258 -84 2281.5 -89.5Q2305 -95 2320.5 -107.5Q2336 -120 2336 -140Q2336 -166 2316.0 -180.0Q2296 -194 2263.5 -203.0Q2231 -212 2194 -222Q2161 -231 2128.0 -242.0Q2095 -253 2068.5 -270.0Q2042 -287 2025.5 -314.0Q2009 -341 2009 -381Q2009 -420 2026.0 -449.0Q2043 -478 2073.0 -497.5Q2103 -517 2144.0 -527.0Q2185 -537 2233 -537Q2280 -537 2318.5 -527.0Q2357 -517 2385.5 -498.5Q2414 -480 2429.5 -453.5Q2445 -427 2445 -395Q2445 -388 2444.5 -381.0Q2444 -374 2444 -373H2325V-380Q2325 -399 2313.5 -412.5Q2302 -426 2280.5 -434.0Q2259 -442 2227 -442Q2203 -442 2185.0 -438.0Q2167 -434 2155.5 -427.0Q2144 -420 2138.0 -411.0Q2132 -402 2132 -391Q2132 -372 2147.0 -361.0Q2162 -350 2187.5 -342.0Q2213 -334 2243 -325Q2279 -315 2317.0 -304.5Q2355 -294 2387.5 -278.0Q2420 -262 2440.0 -233.0Q2460 -204 2460 -156Q2460 -110 2442.5 -77.5Q2425 -45 2393.5 -25.5Q2362 -6 2319.5 3.0Q2277 12 2227 12Z M3478.5 0V-723H3600.5V0Z" fill="url(#sol)"/><circle cx="2955.8" cy="-263.0" r="218.9" fill="none" stroke="url(#sol)" stroke-width="112.2"/><rect x="2557.0" y="-285.0" width="797.5" height="43.9" fill="#13212e"/></svg>';
 const OVERLAY = `
-  .demo-ring{outline:3px solid #2445b5 !important;outline-offset:6px;border-radius:2px}
+  .demo-ring{outline:3px solid #9945ff !important;outline-offset:6px;border-radius:2px}
   #demo-card{position:fixed;inset:0;z-index:100000;background:#fff;display:flex;flex-direction:column;justify-content:center;padding:0 110px;color:#19212b}
   #demo-card .m{line-height:0;padding-bottom:22px;border-bottom:2px solid #19212b;margin-bottom:44px} #demo-card .m svg{height:44px;width:auto}
-  #demo-card h1{font:500 56px/1.06 'Newsreader',serif;letter-spacing:-.02em;margin:0 0 26px;max-width:15em}
-  #demo-card p{font:400 23px/1.4 'Source Sans 3',sans-serif;color:#4b5562;margin:0}
+  #demo-card h1{font:600 54px/1.06 'Archivo',sans-serif;letter-spacing:-.02em;margin:0 0 26px;max-width:15em}
+  #demo-card p{font:400 23px/1.4 'Archivo',sans-serif;color:#4b5562;margin:0}
 `;
 const captions = [];
 const cap = async (html) => { captions.push([Date.now() / 1000, html ?? null]); };
@@ -71,13 +74,14 @@ const scrollTo = (sel, block = 'start') => page.evaluate(([s, b]) => document.qu
 const scrollBy = (y) => page.evaluate((dy) => window.scrollBy({ top: dy, behavior: 'smooth' }), y);
 const text = (sel) => page.locator(sel).first().innerText().catch(() => '');
 
+
+const DEMO_TOPIC = process.env.DEMO_TOPIC || '';
+
 await page.goto(SITE);
-await page.locator('.findings p').first().waitFor({ timeout: 60_000 });
+await page.locator('#board tbody tr').first().waitFor({ timeout: 60_000 });
 await page.evaluate(() => document.fonts.ready);
 await page.addStyleTag({ content: OVERLAY });
-const h1 = await text('h1');
-const stale = await page.locator('.backing-chart .row.off').count();
-await card(`<div class="m">${MARK}</div><h1>What every Solana liquid staking token is backed by, really pays, and costs to leave.</h1><p>Solana mainnet, CoinGecko and Jupiter, read every hour</p>`);
+await card(`<div class="m">${MARK}</div><h1>Keeps your Kamino loan above its liquidation line.</h1><p>An agent on Solana, grounded in CoinGecko data</p>`);
 await wait(1500);
 
 await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 });
@@ -85,110 +89,81 @@ const t0 = Date.now();
 const mark = (name) => log.push(`${((Date.now() - t0) / 1000).toFixed(1)}s ${name}`);
 
 mark('title');
-await cap('Built for the CoinGecko × Superteam <b>Long Tail</b> hackathon: Analytics, Data &amp; Media');
+await cap('Built for the CoinGecko × Superteam <b>Long Tail</b> hackathon: AI Agents');
 await wait(4500); await card(null);
 
-mark('idea');
-await cap('An LST is a claim on a stake pool. Its real value is an <b>account on Solana</b>: SOL under management ÷ tokens. Not a price chart.');
-await wait(7000);
-await cap(`Every hour Backed reads that account for <b>every LST</b>, and sets it against CoinGecko's price and a real sale on Jupiter.`);
-await wait(6500);
-
-mark('headline');
-await ring('.hero h1');
-await cap(stale ? `This hour's lead finding, written by the page from the data: <b>${h1.replace(/\.$/, '')}</b>.` : 'The headline and findings are written from each new snapshot.');
-await wait(7000);
-await ring(null); await scrollTo('.findings', 'center'); await wait(900);
-await ring('.findings p:nth-child(1)');
-await cap('Those tokens sell on Jupiter <b>at their backing</b>, but CoinGecko quotes them far above it. Divide each quote by the backing: the same old SOL price, every time.');
-await wait(9000);
-await ring('.findings p:nth-child(2)');
-await cap('Yield, measured on chain: the growth of each pool\'s backing over the last epoch, <b>after fees</b>, against what issuance alone pays.');
-await wait(7000);
-await ring('.findings p:nth-child(3)');
-await cap('And the <b>cost of leaving</b>: what a sale on Jupiter returns, against withdrawing through the pool and waiting for the epoch.');
-await wait(7000);
-
-mark('chart');
-await ring(null); await scrollTo('#backing'); await wait(1000);
-await cap('One scale, three truths per token. <b>Blue</b>: backing on chain. <b>Green ring</b>: CoinGecko. <b>Tick</b>: a 100 SOL sale on Jupiter.');
+mark('problem');
+await cap('Kamino is the biggest lender on Solana. When a loan\'s debt reaches its limit, it is <b>liquidated</b>, with a penalty, often at night.');
 await wait(7500);
-await scrollBy(260); await wait(800);
-await cap('Agreement looks like a dot in a ring. A <b>red line</b> is CoinGecko disagreeing with the chain.');
-await wait(6500);
+await ring('.stamp');
+await cap(`Plimsol is an agent that never sleeps: it checked <b>${B.counts.loans} live loans</b> a few minutes ago, and does it again every five minutes.`);
+await wait(7000); await ring(null);
 
-mark('yield');
-await scrollTo('#yield'); await wait(1000);
-await cap('What they pay, ranked. Dashed: issuance alone. Solid: after the median validator commission. Right of it: <b>MEV tips</b> or a smaller cut.');
+mark('spot');
+await scrollTo('.spot', 'center'); await wait(900);
+await ring('.spot');
+await cap('Each loan on one line. The bar: how much of the liquidation limit the debt uses <b>now</b>. Past the black line, Kamino liquidates.');
 await wait(8000);
+await cap('The ticks replay the past year from <b>CoinGecko\'s daily prices</b>: where the worst day, and the worst week, would take this loan today.');
+await wait(8500); await ring(null);
 
-mark('table');
-await scrollTo('#table'); await wait(1000);
-await cap('Every token, sortable: pool size, backing, yield, fee, CoinGecko vs chain, and what <b>100 SOL worth</b> sells for.');
-await wait(4500);
-await page.getByRole('button', { name: 'CoinGecko vs chain' }).click(); await wait(2500);
-await page.getByRole('button', { name: 'Pool size' }).click(); await wait(800);
-
-mark('detail');
-const row = page.locator('.league tbody tr', { hasText: 'dSOL' }).first();
-await (await row.count() ? row : page.locator('.league tbody tr').first()).click();
-await page.locator('.detail').waitFor(); await wait(900);
-await cap('Each token opens into a note you can <b>copy and share</b>, written from the numbers.');
-await wait(6500);
-await page.getByRole('button', { name: 'Read pool account' }).click();
-await cap("Don't trust the snapshot: <b>Read pool account</b> fetches it from a public Solana RPC and parses the bytes in your browser.");
-await page.getByText(/at slot/).waitFor({ timeout: 30_000 }).catch(() => {});
-await ring('.tool'); await wait(6500); await ring(null);
-await page.locator('.tool .result', { hasText: 'Jupiter returns' }).waitFor({ timeout: 60_000 }).catch(() => {});
-const amt = page.getByLabel('SOL of backing to sell');
-await amt.click(); await amt.fill(''); await amt.pressSequentially('5000', { delay: 140 });
-await cap('Price an exit of any size, <b>live from Jupiter</b>, against the backing.');
-await page.locator('.tool .result', { hasText: 'Jupiter returns' }).waitFor({ timeout: 60_000 }).catch(() => {});
-await wait(5500);
-await page.getByRole('button', { name: 'Close' }).click(); await wait(500);
-const jito = page.locator('.league tbody tr', { hasText: 'JitoSOL' }).first();
-if (await jito.count()) {
-  await jito.click(); await page.locator('.detail').waitFor(); await wait(400);
-  if (await page.locator('.detail-chart').count()) {
-    await scrollTo('.detail-chart', 'center'); await wait(1000);
-    const off = (await text('.detail-chart .small')).match(/on (\d+) of (\d+) days/);
-    await ring('.detail-chart');
-    await cap(off
-      ? `CoinGecko's own history, checked against the chain: JitoSOL's daily price was <b>more than 3% off on ${off[1]} of ${off[2]} days</b>.`
-      : "CoinGecko's own history, checked day by day against the chain.");
-    await wait(7500);
-    await cap('Those days are left out before any yield is computed. The <b>backing only rises</b>; a price that dives is the feed, not the token.');
-    await wait(6500); await ring(null);
-  }
-}
-await page.getByRole('button', { name: 'Close' }).click(); await wait(500);
+mark('board');
+await scrollTo('#board'); await wait(1000);
+await cap('It finds loans by itself, reading Kamino transactions <b>on Solana</b>, and calls each one: calm, watch, act now, liquidatable. By rule, not by vibes.');
+await wait(8500);
 
 mark('wallet');
-if (OWNER) {
-  await scrollTo('#wallet'); await wait(900);
-  await page.getByRole('button', { name: /Connect Demo wallet/ }).click();
-  await cap('Connect any Solana wallet, or paste an address. Here: a <b>real mainnet wallet</b>, read only.');
-  await page.locator('#wallet table').waitFor({ timeout: 60_000 }).catch(() => {});
-  await wait(4500);
-  await page.getByText(/Asking Jupiter for a quote/).waitFor({ state: 'detached', timeout: 60_000 }).catch(() => {});
-  if (await page.locator('.switch').count()) {
-    await ring('.switch');
-    await cap('Holdings valued at their backing. If a better-paying pool is worth the swap, it says <b>how many days</b> the extra yield takes to pay it back. One signature through Jupiter.');
-    await wait(9000); await ring(null);
-  } else {
-    await cap('Holdings valued at their backing, with what they earn a year at current yields.');
-    await wait(6000);
-  }
+const row = page.locator('#board tbody tr', { hasText: pick.owner.slice(0, 4) }).first();
+await (await row.count() ? row : page.locator('#board tbody tr').first()).click();
+await page.locator('.loan').first().waitFor({ timeout: 120_000 }); await wait(800);
+await scrollTo('.loan', 'start'); await wait(900);
+await cap('Any wallet, checked in your browser with the agent\'s own code: Kamino\'s live position, CoinGecko prices now, a year of CoinGecko history.');
+await wait(8000);
+await ring('.loan .note');
+await cap('Every sentence is built from the numbers on this page: where the <b>liquidation price</b> is, and how many past days and weeks would hit it.');
+await wait(8000); await ring(null);
+await ring('.loan .facts');
+await cap('It also checks <b>Kamino\'s oracle against CoinGecko</b> for every asset: a gap there is a liquidation you would not see coming.');
+await wait(7500); await ring(null);
+
+mark('rescue');
+await ring('.rescue');
+await cap('The rescue: the smallest repayment, or extra collateral, that would have survived <b>every week of the past year</b>.');
+await wait(7500);
+await page.getByRole('button', { name: /Connect Demo wallet/ }).click().catch(() => {});
+await wait(1200);
+const btn = page.locator('.rescue button').first();
+if (await btn.count()) {
+  await btn.click();
+  await cap('Kamino\'s API builds the transaction, your wallet <b>signs it in one step</b>. Plimsol never holds a key. (This recording signs nothing.)');
+  await wait(7000);
+} else { await wait(3000); }
+await ring(null);
+
+mark('watch');
+await scrollTo('#watch', 'center'); await wait(900);
+await ring('#watch');
+await cap('Ask it to watch your wallet: a private <b>ntfy</b> channel on your phone, no account, no email. It pings you the moment a loan\'s level changes.');
+await wait(8500); await ring(null);
+if (DEMO_TOPIC) {
+  const ph = await ctx.newPage();
+  await ph.goto(`https://ntfy.sh/${DEMO_TOPIC}`); await ph.waitForTimeout(3500);
+  await ph.close();
 }
+
+mark('log');
+await scrollTo('#log'); await wait(1000);
+await cap('What it did, in the open. A language model drafts each alert; a checker <b>rejects any number</b> that is not in the facts.');
+await wait(8500);
 
 mark('method');
 await scrollTo('#method'); await wait(900);
-await cap('Every figure is defined on the page. Data job, parser and arithmetic are open source and <b>tested on real account bytes</b>.');
-await wait(6000);
+await cap('The rules are on the page and in the code: a year of CoinGecko moves, Kamino\'s limits, one decision per loan, every five minutes.');
+await wait(7000);
 
 mark('end');
-await cap('Prices, market caps and history from the <b>CoinGecko API</b> · stake pools read from <b>Solana mainnet</b> · quotes and swaps through <b>Jupiter</b>');
-await card(`<div class="m">${MARK}</div><h1>gyfps.github.io/backed</h1><p>Data: CoinGecko API, Solana mainnet, Jupiter. Open source: github.com/gyfps/backed</p>`);
+await cap('Prices and a year of history from the <b>CoinGecko API</b> · loans and transactions on <b>Solana</b> through Kamino · alerts by ntfy');
+await card(`<div class="m">${MARK}</div><h1>gyfps.github.io/plimsol</h1><p>Open source: github.com/gyfps/plimsol</p>`);
 await wait(5500);
 mark('done');
 

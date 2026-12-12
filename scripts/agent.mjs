@@ -54,6 +54,7 @@ async function signups() {
       const w = (S.watched[msg.wallet] ??= { since: new Date().toISOString(), topics: [] });
       if (!w.topics.includes(msg.topic)) {
         w.topics.push(msg.topic);
+        (w.fresh ??= []).push(msg.topic); // gets the current state of every loan on the next pass
         log({ kind: 'signup', wallet: short(msg.wallet) });
         await push(msg.topic, { title: 'Plimsol is watching your Kamino loans', text: `Wallet ${short(msg.wallet)}. You will get a message here when a loan's risk level changes. Open the link for the live view.`, level: 'calm', click: `${SITE}#w=${msg.wallet}` }).catch(() => {});
       }
@@ -131,6 +132,19 @@ async function pass(n) {
 
   const assessed = positions.map(({ pos, watched }) => ({ ...assess(pos, history, live, oracle), watched }));
   assessed.sort((a, b) => LEVELS.indexOf(b.verdict.level) - LEVELS.indexOf(a.verdict.level) || a.cushion - b.cushion);
+
+  // A wallet that just signed up hears about every loan once, whatever its level.
+  for (const [wallet, w] of Object.entries(S.watched)) {
+    if (!w.fresh?.length) continue;
+    const mine = assessed.filter((a) => a.owner === wallet);
+    for (const a of mine) {
+      const note = await write(a);
+      for (const topic of w.fresh) await push(topic, { title: `Kamino loan: ${a.verdict.level}`, text: note.text, level: a.verdict.level, click: `${SITE}#w=${a.owner}&o=${a.obligation}` }).catch((e) => console.warn('push', e.message));
+      log({ kind: 'level', obligation: a.obligation, owner: a.owner, market: a.marketName, from: null, to: a.verdict.level, note: note.text, by: note.by, cushion: a.cushion, debtUsd: a.debtUsd, watched: true, first: true });
+      S.levels[a.obligation] = a.verdict.level;
+    }
+    if (mine.length || !w.markets?.length) delete w.fresh;
+  }
 
   // Act on changes: a note, and a push to every phone watching that wallet.
   for (const a of assessed) {
