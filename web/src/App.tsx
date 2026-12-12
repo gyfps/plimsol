@@ -11,6 +11,7 @@ import { Watch } from './ui/Watch';
 const isAddress = (s: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s.trim());
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 const pct = (x: number, d = 1) => `${(x * 100).toFixed(d)}%`;
+const syms = (xs: { symbol: string }[]) => (xs.length > 3 ? `${xs.slice(0, 2).map((x) => x.symbol).join(' + ')} + ${xs.length - 2} more` : xs.map((x) => x.symbol).join(' + '));
 const usd = (x: number) => (x >= 1e9 ? `$${(x / 1e9).toFixed(2)}B` : x >= 1e6 ? `$${(x / 1e6).toFixed(1)}M` : x >= 1e4 ? `$${Math.round(x / 1e3)}k` : `$${Math.round(x).toLocaleString('en-US')}`);
 const ago = (iso: string) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
 const hashParams = () => new URLSearchParams(location.hash.slice(1));
@@ -63,6 +64,10 @@ export default function App() {
 
   const go = (w: string) => {
     if (!isAddress(w)) return;
+    if (w.trim() === wallet && loans?.wallet === wallet && loans.list) {
+      requestAnimationFrame(() => document.getElementById('wallet')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+      return;
+    }
     history.replaceState(null, '', `#w=${w.trim()}`);
     setLoans({ wallet: w.trim(), progress: [0, M?.markets.length ?? 0] });
     setWallet(w.trim());
@@ -133,11 +138,11 @@ export default function App() {
           </p>
           <div className="scroll-x">
             <table className="board">
-              <thead><tr><th className="left">Loan</th><th className="left">Market</th><th className="num">Debt</th><th className="num">Uses of limit</th><th className="num">Cushion</th><th className="num">Weeks that liquidate</th><th className="left">Level</th></tr></thead>
+              <thead><tr><th className="left">Loan</th><th className="left">Market</th><th className="num">Debt</th><th className="num">Uses of limit</th><th className="num">Cushion</th><th className="num wrap">Past weeks that liquidate</th><th className="left">Level</th></tr></thead>
               <tbody>
                 {board.loans.slice(0, 25).map((a) => (
                   <tr key={a.obligation} onClick={() => go(a.owner)}>
-                    <td className="left"><b>{a.deposits.map((d) => d.symbol).join('+')}</b> against {a.borrows.map((b) => b.symbol).join('+')}<small>{short(a.owner)}</small></td>
+                    <td className="left loan-cell"><b>{syms(a.deposits)}</b> against {syms(a.borrows)}<small>{short(a.owner)}</small></td>
                     <td className="left">{a.marketName}</td>
                     <td className="num">{usd(a.debtUsd)}</td>
                     <td className="num">{pct(1 / a.health)}</td>
