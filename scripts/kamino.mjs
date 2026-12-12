@@ -27,7 +27,7 @@ export async function markets() {
     try {
       for (const r of await kget(`/kamino-market/${m.lendingMarket}/reserves/metrics`)) {
         borrowUsd += Number(r.totalBorrowUsd) || 0;
-        reserves[r.reserve] = { mint: r.liquidityTokenMint, symbol: r.liquidityToken, borrowApy: Number(r.borrowApy), supplyApy: Number(r.supplyApy) };
+        reserves[r.reserve] = { mint: r.liquidityTokenMint, symbol: r.liquidityToken, borrowApy: Number(r.borrowApy), supplyApy: Number(r.supplyApy), supplyUsd: Math.round(Number(r.totalSupplyUsd) || 0) };
       }
     } catch { /* a retired market */ }
     sized.push({ market: m.lendingMarket, name: m.name, primary: !!m.isPrimary, borrowUsd, reserves });

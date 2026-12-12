@@ -52,13 +52,18 @@ await writeJson('data/markets.json', {
 const day = (ms) => Math.floor(ms / 86_400_000);
 const H = await readJson('data/history.json', { series: {} });
 const series = {};
-for (const a of Object.values(assets)) {
+// Assets that hold at least $250k across markets: the ones loans are actually made of.
+const size = {};
+for (const m of all) for (const r of Object.values(m.reserves)) size[r.mint] = (size[r.mint] ?? 0) + (r.supplyUsd ?? 0);
+const wanted = Object.values(assets).filter((a) => (size[a.mint] ?? 0) >= 250_000).sort((x, y) => size[y.mint] - size[x.mint]);
+console.log(`history for ${wanted.length} assets`);
+for (const a of wanted) {
   // A series fetched in the last 20 hours is kept: a run that stopped halfway resumes.
   const old = H.series[a.mint];
   if (old?.at && Date.now() - Date.parse(old.at) < 20 * 3600_000) { series[a.mint] = old; continue; }
   try {
     if (a.cg) {
-      const j = await get(`${CG}/coins/${a.cg.id}/market_chart?vs_currency=usd&days=365&interval=daily`, { tries: 3 });
+      const j = await get(`${CG}/coins/${a.cg.id}/market_chart?vs_currency=usd&days=365&interval=daily`, { tries: 4 });
       const byDay = new Map();
       for (const [t, v] of j.prices ?? []) if (v > 0) byDay.set(day(t), round(v, 8));
       series[a.mint] = { src: 'coingecko', id: a.cg.id, at: new Date().toISOString(), d: [...byDay].sort((x, y) => x[0] - y[0]) };
