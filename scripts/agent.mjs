@@ -62,28 +62,45 @@ async function signups() {
   } catch (e) { console.warn('signups', e.message); }
 }
 
-/** New borrowers, found by reading recent Kamino Lend transactions on Solana. */
-async function discover(budget = 120, seconds = 90) {
+/** New borrowers, found by reading Kamino Lend transactions on Solana: the newest ones each pass,
+ *  and one older page each pass, walking back in time. A transaction that borrows, repays, moves
+ *  collateral or liquidates names its signer and its market, so each find costs one read. */
+async function discover(seconds = 75) {
   const until = Date.now() + seconds * 1000;
-  try {
-    const sigs = (await rpc('getSignaturesForAddress', [KLEND, { limit: 400 }])).filter((s) => !s.err && !S.seen[s.signature]);
-    let added = 0;
-    for (const s of sigs.slice(0, budget)) {
-      if (Date.now() > until) break;
-      S.seen[s.signature] = 1;
-      const tx = await rpc('getTransaction', [s.signature, { maxSupportedTransactionVersion: 1, encoding: 'json' }]).catch(() => null);
-      const logs = (tx?.meta?.logMessages ?? []).join(' ');
-      if (!/Instruction: (Borrow|Repay|Deposit|Withdraw)/.test(logs)) continue;
-      const msg = tx.transaction.message;
-      const signer = (msg.accountKeys ?? msg.staticAccountKeys)?.[0];
-      if (typeof signer !== 'string') continue;
-      if (S.fleet[signer] || S.watched[signer]) continue;
-      S.fleet[signer] = { found: new Date().toISOString() };
-      added++;
+  const marketSet = new Set(M.markets.map((m) => m.market));
+  let added = 0;
+  const take = async (sigs) => {
+    sigs = sigs.filter((s) => !s.err && !S.seen[s.signature]);
+    for (let i = 0; i < sigs.length && Date.now() < until; i += 8) {
+      const txs = await Promise.all(sigs.slice(i, i + 8).map((s) => {
+        S.seen[s.signature] = 1;
+        return rpc('getTransaction', [s.signature, { maxSupportedTransactionVersion: 1, encoding: 'json' }]).catch(() => null);
+      }));
+      for (const tx of txs) {
+        const logs = (tx?.meta?.logMessages ?? []).join(' ');
+        if (!/Instruction: (Borrow\w*|Repay\w*|\w*ObligationCollateral\w*|Liquidate\w*)/.test(logs)) continue;
+        const msg = tx.transaction.message;
+        const keys = [...(msg.accountKeys ?? msg.staticAccountKeys ?? []), ...(tx.meta.loadedAddresses?.writable ?? []), ...(tx.meta.loadedAddresses?.readonly ?? [])];
+        const signer = keys[0];
+        const market = keys.find((k) => marketSet.has(k));
+        if (typeof signer !== 'string' || !market) continue;
+        const e = S.watched[signer] ?? S.fleet[signer];
+        if (e) { if (e.markets && !e.markets.includes(market)) e.markets.push(market); continue; }
+        S.fleet[signer] = { found: new Date().toISOString(), markets: [market], located: Date.now() };
+        added++;
+      }
     }
-    const keys = Object.keys(S.seen); if (keys.length > 5000) for (const k of keys.slice(0, keys.length - 5000)) delete S.seen[k];
-    if (added) console.log(`  discovered ${added} wallets (fleet ${Object.keys(S.fleet).length})`);
+  };
+  try {
+    await take(await rpc('getSignaturesForAddress', [KLEND, { limit: 1000 }]));
+    if (Date.now() < until) {
+      const older = await rpc('getSignaturesForAddress', [KLEND, { limit: 1000, ...(S.back ? { before: S.back } : {}) }]);
+      if (older.length) S.back = older[older.length - 1].signature;
+      await take(older);
+    }
   } catch (e) { console.warn('discover', e.message); }
+  const keys = Object.keys(S.seen); if (keys.length > 20000) for (const k of keys.slice(0, keys.length - 20000)) delete S.seen[k];
+  console.log(`  discovered ${added} borrowers (fleet ${Object.keys(S.fleet).length})`);
 }
 
 /** CoinGecko prices now: by coin id where listed, else on-chain token price. */
@@ -109,27 +126,31 @@ async function livePrices(mints) {
 async function pass(n) {
   const started = Date.now();
   await signups();
-  if (n % 3 === 0) await discover();
+  await discover();
   console.log(`pass ${n}: ${Object.keys(S.watched).length} watched, ${Object.keys(S.fleet).length} in the fleet`);
 
-  // Read every position: watched wallets first, then the fleet (largest debts kept).
+  // Read every position, four wallets at a time: watched wallets first, then the fleet.
   const positions = [];
   const wallets = [...Object.keys(S.watched).map((w) => [w, S.watched[w], true]), ...Object.keys(S.fleet).map((w) => [w, S.fleet[w], false])];
-  for (const [wallet, entry, watched] of wallets) {
-    if (Date.now() - started > (TICK_MIN - 1) * 60_000) break; // never let one pass eat the next
+  const read = async ([wallet, entry, watched]) => {
+    let borrows = false;
     for (const market of await locate(wallet, entry)) {
       const mk = byMarket[market];
       if (!mk) continue;
       try {
         for (const o of await obligations(market, wallet)) {
           if (!(Number(o.refreshedStats?.userTotalBorrow) > 1)) continue;
+          borrows = true;
           positions.push({ pos: toPosition(o, mk, mk.terms), watched });
         }
-      } catch (e) { console.warn(`  ${short(wallet)} ${mk.name}: ${e.message}`); }
-      await sleep(80);
+      } catch (e) { console.warn(`  ${short(wallet)} ${mk.name}: ${e.message}`); borrows = true; }
     }
-    if (!entry.markets?.length && !watched) delete S.fleet[wallet];
-  }
+    if (!borrows && !watched) delete S.fleet[wallet]; // a lender, or a loan since repaid
+  };
+  let next = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while (next < wallets.length && Date.now() - started < (TICK_MIN - 1.5) * 60_000) await read(wallets[next++]);
+  }));
 
   const mints = [...new Set(positions.flatMap(({ pos }) => [...pos.deposits, ...pos.borrows].map((x) => x.mint)))];
   const [live, oracle] = await Promise.all([livePrices(mints), oraclePrices()]);
