@@ -1,0 +1,5 @@
+ok   loads the agent board (822 ms)
+ok   checks a real wallet in the browser (7574 ms)
+ok   the agent has Kamino rescue transactions ready, and a fresh blockhash fits them (216 ms)
+ok   has the watch sign-up and the log (348 ms)
+ok   works on a phone (317 ms)
