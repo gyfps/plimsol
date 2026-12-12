@@ -164,9 +164,9 @@ async function pass(n) {
     if (!w.fresh?.length) continue;
     const mine = assessed.filter((a) => a.owner === wallet);
     for (const a of mine) {
-      const note = await write(a);
+      const note = write(a);
       for (const topic of w.fresh) await push(topic, { title: `Kamino loan: ${a.verdict.level}`, text: note.text, level: a.verdict.level, click: `${SITE}#w=${a.owner}&o=${a.obligation}` }).catch((e) => console.warn('push', e.message));
-      log({ kind: 'level', obligation: a.obligation, owner: a.owner, market: a.marketName, from: null, to: a.verdict.level, note: note.text, by: note.by, ...(note.why ? { why: note.why } : {}), cushion: a.cushion, debtUsd: a.debtUsd, watched: true, first: true });
+      log({ kind: 'level', obligation: a.obligation, owner: a.owner, market: a.marketName, from: null, to: a.verdict.level, note: note.text, cushion: a.cushion, debtUsd: a.debtUsd, watched: true, first: true });
       S.levels[a.obligation] = a.verdict.level;
     }
     if (mine.length || !w.markets?.length) delete w.fresh;
@@ -179,9 +179,9 @@ async function pass(n) {
     if (was === now) continue;
     S.levels[a.obligation] = now;
     if (!was && !a.watched && now === 'calm') continue; // a new calm fleet loan is not news
-    const note = await write(a);
+    const note = write(a);
     const click = `${SITE}#w=${a.owner}&o=${a.obligation}`;
-    log({ kind: 'level', obligation: a.obligation, owner: a.owner, market: a.marketName, from: was ?? null, to: now, note: note.text, by: note.by, ...(note.why ? { why: note.why } : {}), cushion: a.cushion, debtUsd: a.debtUsd, watched: a.watched });
+    log({ kind: 'level', obligation: a.obligation, owner: a.owner, market: a.marketName, from: was ?? null, to: now, note: note.text, cushion: a.cushion, debtUsd: a.debtUsd, watched: a.watched });
     for (const topic of S.watched[a.owner]?.topics ?? []) {
       try { await push(topic, { title: `Kamino loan: ${now}`, text: note.text, level: now, click }); } catch (e) { console.warn('push', e.message); }
     }

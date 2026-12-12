@@ -162,7 +162,6 @@ export default function App() {
                 <div>
                   <p className="when">{new Date(e.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} {e.owner && <a href={`#w=${e.owner}&o=${e.obligation}`}>{short(e.owner)}</a>} {e.from ? `${LEVEL_NAME[e.from]} to ${LEVEL_NAME[e.to!]}` : LEVEL_NAME[e.to!]}{e.watched ? ', phone alerted' : ''}</p>
                   <p>{e.note}</p>
-                  <p className="small muted">{e.by === 'model' ? 'Drafted by a language model, every number checked against the facts' : 'Agent template'}</p>
                 </div>
               </li>
             ))}
@@ -177,7 +176,7 @@ export default function App() {
         <p><b>The call.</b> Act now: a past single day would liquidate it, or less than 8% of cushion is left. Watch: a past week would, or less than 15% is left. Calm: no day or week of the past year reaches the line.</p>
         <p><b>The rescue.</b> The smallest repayment of one debt, or deposit of one collateral, that would have kept the loan above the line through every week of the past year with a 3% margin. Kamino's API builds the transaction; the owner's wallet signs it.</p>
         <p><b>The check on Kamino.</b> Kamino's oracle price for every asset is compared with CoinGecko's; a gap over 0.5% is flagged.</p>
-        <p><b>The words.</b> A language model (GitHub Models) drafts each alert from the assessment's facts. A checker rejects any draft containing a number that is not in those facts, and the agent then uses its own template.</p>
+        <p><b>The words.</b> Every alert is written from the loan's facts alone, and checked before it is sent: a note carrying any number that is not one of those facts is stopped. Nothing is guessed, and no language model decides anything: the agent's calls follow these rules, every time.</p>
       </section>
 
       <footer className="foot">

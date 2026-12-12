@@ -13,8 +13,8 @@ owners do not have to:
 2. **Replays** every day and every week of the past year of **CoinGecko** prices on today's loan
    (each asset moving as it really moved, so correlated assets move together).
 3. **Decides**, by fixed rules: *calm*, *watch*, *act now* or *liquidatable*.
-4. **Acts** when a loan's level changes: writes a note (drafted by a language model, every number
-   checked against the facts), pushes it to the owner's phone through ntfy, and prepares the rescue
+4. **Acts** when a loan's level changes: writes a note from the loan's facts (checked: a note with
+   any number that is not a fact is stopped), pushes it to the owner's phone through ntfy, and prepares the rescue
    transaction (Kamino builds it, the owner signs it in one step; Plimsol never holds a key).
 5. **Finds loans on its own** by reading Kamino transactions on Solana, so its public board always
    has real positions on it, and keeps a public log of every decision.
@@ -81,7 +81,7 @@ attributes CoinGecko wherever its data appears. The agent runs on the keyless AP
 | Level | **liquidatable**: health ≤ 1 now. **act now**: a past day would liquidate it, or cushion < 8%. **watch**: a past week would, or cushion < 15%. **calm**: none would |
 | Rescue | the smallest repayment of one debt (or deposit of one collateral) that keeps health ≥ 1.03 in every week of the replay |
 | Oracle check | Kamino's oracle against CoinGecko, flagged over 0.5% |
-| Words | GitHub Models drafts the note from the facts; any number not in the facts rejects the draft and the agent's template is used |
+| Words | written from the facts only; a note carrying any number that is not a fact is stopped. No language model makes a call: the same loan always gets the same verdict |
 
 ## Run it
 
@@ -106,7 +106,7 @@ scripts/
   risk.mjs     health, cushion, liquidation prices, the replay, the rescue, the level (tested)
   kamino.mjs   Kamino API: markets, terms, obligations, oracle prices, transactions
   assess.mjs   one loan, assessed; shared by the agent and the page
-  note.mjs     notes: model draft, grounding check, template; ntfy pushes
+  note.mjs     notes from the facts, the grounding check, ntfy pushes
   agent.mjs    the loop: sign-ups, discovery, assessment, decisions, pushes, prepared rescues
   daily.mjs    markets, terms, CoinGecko mapping, a year of daily prices
 web/src/       the page (React): board, wallet check, loan view, rescue, watch sign-up, log
@@ -118,7 +118,7 @@ data/          what the agent commits: board.json, log.json, tx.json, markets.js
 Prices and a year of daily history: **[CoinGecko API](https://www.coingecko.com/en/api)**
 (on-chain prices and candles via [GeckoTerminal](https://www.geckoterminal.com)). Loans, oracle
 prices and transactions: [Kamino API](https://api.kamino.finance). Solana mainnet. Alerts:
-[ntfy](https://ntfy.sh). Notes drafted with GitHub Models.
+[ntfy](https://ntfy.sh).
 
 Built for the CoinGecko × Superteam Long Tail hackathon, from 12 December 2026. MIT licensed.
 Not financial advice: a past year is not a promise about the next day.

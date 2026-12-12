@@ -9,7 +9,6 @@ on:
 permissions:
   contents: write
   actions: write
-  models: read
 concurrency: { group: agent, cancel-in-progress: false }
 jobs:
   agent:
@@ -17,7 +16,6 @@ jobs:
     timeout-minutes: 350
     env:
       COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
-      GITHUB_TOKEN: ${{ github.token }}
       FORCE_DAILY: ${{ github.event.inputs.daily == 'true' && '1' || '' }}
       COMMIT_EVERY: "3"
       TICK_MIN: "5"
