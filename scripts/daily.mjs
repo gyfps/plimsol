@@ -53,12 +53,15 @@ const day = (ms) => Math.floor(ms / 86_400_000);
 const H = await readJson('data/history.json', { series: {} });
 const series = {};
 for (const a of Object.values(assets)) {
+  // A series fetched in the last 20 hours is kept: a run that stopped halfway resumes.
+  const old = H.series[a.mint];
+  if (old?.at && Date.now() - Date.parse(old.at) < 20 * 3600_000) { series[a.mint] = old; continue; }
   try {
     if (a.cg) {
       const j = await get(`${CG}/coins/${a.cg.id}/market_chart?vs_currency=usd&days=365&interval=daily`, { tries: 3 });
       const byDay = new Map();
       for (const [t, v] of j.prices ?? []) if (v > 0) byDay.set(day(t), round(v, 8));
-      series[a.mint] = { src: 'coingecko', id: a.cg.id, d: [...byDay].sort((x, y) => x[0] - y[0]) };
+      series[a.mint] = { src: 'coingecko', id: a.cg.id, at: new Date().toISOString(), d: [...byDay].sort((x, y) => x[0] - y[0]) };
     } else {
       const pools = await get(`${GT}/networks/solana/tokens/${a.mint}/pools?page=1`);
       const top = pools.data?.[0];
@@ -66,10 +69,11 @@ for (const a of Object.values(assets)) {
       const base = top.relationships?.base_token?.data?.id === `solana_${a.mint}` ? 'base' : 'quote';
       const o = await get(`${GT}/networks/solana/pools/${top.attributes.address}/ohlcv/day?limit=365&currency=usd&token=${base}`);
       const rows = (o.data?.attributes?.ohlcv_list ?? []).map(([t, , , , c]) => [Math.floor(t / 86400), round(c, 8)]).filter(([, c]) => c > 0);
-      series[a.mint] = { src: 'geckoterminal', pool: top.attributes.address, d: rows.sort((x, y) => x[0] - y[0]) };
+      series[a.mint] = { src: 'geckoterminal', pool: top.attributes.address, at: new Date().toISOString(), d: rows.sort((x, y) => x[0] - y[0]) };
       await sleep(2200);
     }
     console.log(`  ${a.symbol}: ${series[a.mint]?.d.length ?? 0} days (${series[a.mint]?.src})`);
+    if (Object.keys(series).length % 20 === 0) await writeJson('data/history.json', { updated: new Date().toISOString(), series: { ...H.series, ...series } });
   } catch (e) {
     console.warn(`  ${a.symbol}: ${e.message}`);
     if (H.series[a.mint]) series[a.mint] = H.series[a.mint];
