@@ -1,0 +1,175 @@
+// The agent. Every few minutes it reads each watched Kamino loan, prices it with CoinGecko,
+// replays a year of CoinGecko price moves on it, decides calm / watch / act / liquidatable, and
+// when a loan's level changes it writes a note and pushes it to the owner's phone (ntfy), with a
+// link that opens the rescue already filled in. It also keeps finding live loans on its own, by
+// reading Kamino transactions on Solana, so its public board always has real positions on it.
+//
+//   node scripts/agent.mjs                 one pass
+//   node scripts/agent.mjs --loop 340      keep going for 340 minutes (the Actions job)
+
+import { CG, GT, get, rpc, readJson, writeJson, sleep } from './lib.mjs';
+import { KLEND, obligations, toPosition, oraclePrices } from './kamino.mjs';
+import { assess } from './assess.mjs';
+import { LEVELS, isStable } from './risk.mjs';
+import { write, push } from './note.mjs';
+
+const SITE = 'https://gyfps.github.io/plimsol/';
+const SIGNUP = process.env.SIGNUP_TOPIC || 'plimsol-signup-7q2k9x';
+const TICK_MIN = Number(process.env.TICK_MIN || 5);
+const loopMin = Number(process.argv[process.argv.indexOf('--loop') + 1]) || 0;
+const t0 = Date.now();
+
+const M = await readJson('data/markets.json', null);
+if (!M) throw new Error('run scripts/daily.mjs first');
+const H = await readJson('data/history.json', { series: {} });
+const history = Object.fromEntries(Object.entries(H.series).map(([m, s]) => [m, s.d]));
+const byMarket = Object.fromEntries(M.markets.map((m) => [m.market, m]));
+const S = await readJson('data/state.json', { watched: {}, fleet: {}, levels: {}, seen: {}, signupSince: 'all' });
+const LOG = await readJson('data/log.json', { events: [] });
+
+const log = (e) => { LOG.events.unshift({ at: new Date().toISOString(), ...e }); LOG.events = LOG.events.slice(0, 400); };
+const short = (a) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+
+/** Which markets a wallet borrows in: all markets the first time, then only those. */
+async function locate(wallet, entry) {
+  if (entry.markets && Date.now() - (entry.located ?? 0) < 24 * 3600_000) return entry.markets;
+  const found = [];
+  for (const m of M.markets) {
+    try { if ((await obligations(m.market, wallet)).some((o) => Number(o.refreshedStats?.userTotalBorrow) > 0)) found.push(m.market); } catch { /* skip */ }
+    await sleep(120);
+  }
+  entry.markets = found; entry.located = Date.now();
+  return found;
+}
+
+/** Wallets that asked to be watched, from the signup topic the page posts to. */
+async function signups() {
+  try {
+    const r = await fetch(`https://ntfy.sh/${SIGNUP}/json?poll=1&since=${S.signupSince || 'all'}`);
+    const lines = (await r.text()).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((m) => m.event === 'message');
+    for (const m of lines) {
+      S.signupSince = m.id;
+      let msg; try { msg = JSON.parse(m.message); } catch { continue; }
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(msg.wallet ?? '') || !/^[A-Za-z0-9_-]{12,64}$/.test(msg.topic ?? '')) continue;
+      const w = (S.watched[msg.wallet] ??= { since: new Date().toISOString(), topics: [] });
+      if (!w.topics.includes(msg.topic)) {
+        w.topics.push(msg.topic);
+        log({ kind: 'signup', wallet: short(msg.wallet) });
+        await push(msg.topic, { title: 'Plimsol is watching your Kamino loans', text: `Wallet ${short(msg.wallet)}. You will get a message here when a loan's risk level changes. Open the link for the live view.`, level: 'calm', click: `${SITE}#w=${msg.wallet}` }).catch(() => {});
+      }
+    }
+  } catch (e) { console.warn('signups', e.message); }
+}
+
+/** New borrowers, found by reading recent Kamino Lend transactions on Solana. */
+async function discover(budget = 120) {
+  try {
+    const sigs = (await rpc('getSignaturesForAddress', [KLEND, { limit: 400 }])).filter((s) => !s.err && !S.seen[s.signature]);
+    let added = 0;
+    for (const s of sigs.slice(0, budget)) {
+      S.seen[s.signature] = 1;
+      const tx = await rpc('getTransaction', [s.signature, { maxSupportedTransactionVersion: 0, encoding: 'json' }]).catch(() => null);
+      const logs = (tx?.meta?.logMessages ?? []).join(' ');
+      if (!/Instruction: (Borrow|Repay|Deposit|Withdraw)/.test(logs)) continue;
+      const signer = tx.transaction.message.accountKeys[0];
+      if (S.fleet[signer] || S.watched[signer]) continue;
+      S.fleet[signer] = { found: new Date().toISOString() };
+      added++;
+    }
+    const keys = Object.keys(S.seen); if (keys.length > 5000) for (const k of keys.slice(0, keys.length - 5000)) delete S.seen[k];
+    if (added) console.log(`  discovered ${added} wallets (fleet ${Object.keys(S.fleet).length})`);
+  } catch (e) { console.warn('discover', e.message); }
+}
+
+/** CoinGecko prices now: by coin id where listed, else on-chain token price. */
+async function livePrices(mints) {
+  const out = {};
+  const idOf = Object.fromEntries(Object.values(M.assets).filter((a) => a.cg).map((a) => [a.mint, a.cg.id]));
+  const listed = mints.filter((m) => idOf[m]);
+  for (let i = 0; i < listed.length; i += 100) {
+    const chunk = listed.slice(i, i + 100);
+    const j = await get(`${CG}/simple/price?ids=${[...new Set(chunk.map((m) => idOf[m]))].join(',')}&vs_currencies=usd&include_last_updated_at=true`);
+    for (const m of chunk) if (j[idOf[m]]?.usd) out[m] = { usd: j[idOf[m]].usd, at: j[idOf[m]].last_updated_at, src: 'coingecko' };
+  }
+  const rest = mints.filter((m) => !out[m]);
+  for (let i = 0; i < rest.length; i += 30) {
+    try {
+      const j = await get(`${GT}/simple/networks/solana/token_price/${rest.slice(i, i + 30).join(',')}`);
+      for (const [m, v] of Object.entries(j.data?.attributes?.token_prices ?? {})) if (Number(v) > 0) out[m] = { usd: Number(v), src: 'geckoterminal' };
+    } catch (e) { console.warn('onchain prices', e.message); }
+  }
+  return out;
+}
+
+async function pass(n) {
+  const started = Date.now();
+  await signups();
+  if (n % 3 === 0) await discover();
+
+  // Read every position: watched wallets first, then the fleet (largest debts kept).
+  const positions = [];
+  const wallets = [...Object.keys(S.watched).map((w) => [w, S.watched[w], true]), ...Object.keys(S.fleet).map((w) => [w, S.fleet[w], false])];
+  for (const [wallet, entry, watched] of wallets) {
+    if (Date.now() - started > (TICK_MIN - 1) * 60_000) break; // never let one pass eat the next
+    for (const market of await locate(wallet, entry)) {
+      const mk = byMarket[market];
+      if (!mk) continue;
+      try {
+        for (const o of await obligations(market, wallet)) {
+          if (!(Number(o.refreshedStats?.userTotalBorrow) > 1)) continue;
+          positions.push({ pos: toPosition(o, mk, mk.terms), watched });
+        }
+      } catch (e) { console.warn(`  ${short(wallet)} ${mk.name}: ${e.message}`); }
+      await sleep(80);
+    }
+    if (!entry.markets?.length && !watched) delete S.fleet[wallet];
+  }
+
+  const mints = [...new Set(positions.flatMap(({ pos }) => [...pos.deposits, ...pos.borrows].map((x) => x.mint)))];
+  const [live, oracle] = await Promise.all([livePrices(mints), oraclePrices()]);
+  for (const m of mints) if (isStable(m) && !live[m]) live[m] = { usd: 1, src: 'peg' };
+
+  const assessed = positions.map(({ pos, watched }) => ({ ...assess(pos, history, live, oracle), watched }));
+  assessed.sort((a, b) => LEVELS.indexOf(b.verdict.level) - LEVELS.indexOf(a.verdict.level) || a.cushion - b.cushion);
+
+  // Act on changes: a note, and a push to every phone watching that wallet.
+  for (const a of assessed) {
+    const was = S.levels[a.obligation];
+    const now = a.verdict.level;
+    if (was === now) continue;
+    S.levels[a.obligation] = now;
+    if (!was && !a.watched && now === 'calm') continue; // a new calm fleet loan is not news
+    const note = await write(a);
+    const click = `${SITE}#w=${a.owner}&o=${a.obligation}`;
+    log({ kind: 'level', obligation: a.obligation, owner: a.owner, market: a.marketName, from: was ?? null, to: now, note: note.text, by: note.by, cushion: a.cushion, debtUsd: a.debtUsd, watched: a.watched });
+    for (const topic of S.watched[a.owner]?.topics ?? []) {
+      try { await push(topic, { title: `Kamino loan: ${now}`, text: note.text, level: now, click }); } catch (e) { console.warn('push', e.message); }
+    }
+  }
+
+  S.updated = new Date().toISOString();
+  S.passes = (S.passes ?? 0) + 1;
+  const board = assessed.filter((a) => a.debtUsd >= 100);
+  await writeJson('data/board.json', {
+    updated: S.updated, pass: S.passes,
+    counts: { fleet: Object.keys(S.fleet).length, watched: Object.keys(S.watched).length, loans: board.length, debtUsd: Math.round(board.reduce((x, a) => x + a.debtUsd, 0)) },
+    levels: Object.fromEntries(LEVELS.map((l) => [l, board.filter((a) => a.verdict.level === l).length])),
+    loans: board.slice(0, 60).map(({ watched, ...a }) => ({ ...a, watched: !!watched })),
+    prices: live,
+  });
+  await writeJson('data/state.json', S);
+  await writeJson('data/log.json', LOG);
+  console.log(`pass ${S.passes}: ${assessed.length} loans, ${board.filter((a) => a.verdict.level !== 'calm').length} not calm, ${((Date.now() - started) / 1000).toFixed(0)}s`);
+}
+
+let n = 0;
+do {
+  const t = Date.now();
+  try { await pass(n++); } catch (e) { console.error('pass failed:', e.message); }
+  if (process.env.COMMIT_EVERY && n % Number(process.env.COMMIT_EVERY) === 0) {
+    const { execSync } = await import('node:child_process');
+    try { execSync('sh scripts/commit.sh', { stdio: 'inherit' }); } catch { /* next time */ }
+  }
+  const wait = TICK_MIN * 60_000 - (Date.now() - t);
+  if (loopMin && Date.now() - t0 + wait < loopMin * 60_000 && wait > 0) await sleep(wait);
+} while (loopMin && Date.now() - t0 < loopMin * 60_000 - TICK_MIN * 60_000);

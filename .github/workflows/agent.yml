@@ -1,0 +1,43 @@
+name: agent
+on:
+  schedule:
+    - cron: "17 */6 * * *"     # backup; every run also lines up the next one
+  workflow_dispatch:
+    inputs:
+      minutes: { description: "How long this run keeps watching", default: "330" }
+      daily: { description: "Refresh markets and price history now", type: boolean, default: false }
+permissions:
+  contents: write
+  actions: write
+  models: read
+concurrency: { group: agent, cancel-in-progress: false }
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+      GITHUB_TOKEN: ${{ github.token }}
+      FORCE_DAILY: ${{ github.event.inputs.daily == 'true' && '1' || '' }}
+      COMMIT_EVERY: "3"
+      TICK_MIN: "5"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Markets and a year of CoinGecko prices (daily)
+        run: node scripts/daily.mjs && sh scripts/commit.sh
+      - name: Watch
+        run: node scripts/agent.mjs --loop ${{ github.event.inputs.minutes || '330' }}
+      - name: Save
+        if: always()
+        run: sh scripts/commit.sh
+      # GitHub's schedule is unreliable on new repositories: every run starts the next one.
+      - name: Next run
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          others=$(gh api "repos/${{ github.repository }}/actions/workflows/agent.yml/runs?per_page=10" \
+            --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }} and (.status == \"queued\" or .status == \"in_progress\" or .status == \"waiting\" or .status == \"pending\"))] | length")
+          [ "$others" -gt 0 ] && { echo "another run is lined up"; exit 0; }
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/agent.yml/dispatches" -f ref=main
