@@ -2,7 +2,7 @@
 
 **An agent that keeps Kamino loans on Solana above their liquidation line.**
 
-Live: **https://gyfps.github.io/plimsol/** · Demo video (under 3 min): _see the submission_ · Track: CoinGecko × Superteam Long Tail, **AI Agents**
+Live: **https://gyfps.github.io/plimsol/** · Demo video (2 min): https://x.com/edklwdjagio/status/2131830407716851951 · Track: CoinGecko × Superteam Long Tail, **AI Agents**
 
 Kamino is the largest lender on Solana. When a loan's borrow-factor-adjusted debt reaches the
 liquidation limit of its collateral, liquidators repay part of it and take collateral plus a
