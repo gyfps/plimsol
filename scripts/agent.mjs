@@ -28,6 +28,8 @@ const S = await readJson('data/state.json', { watched: {}, fleet: {}, levels: {}
 const LOG = await readJson('data/log.json', { events: [] });
 
 const log = (e) => { LOG.events.unshift({ at: new Date().toISOString(), ...e }); LOG.events = LOG.events.slice(0, 400); };
+const TITLE = { calm: 'Calm', watch: 'Watch', act: 'Act now', liquidatable: 'Liquidatable' };
+const titleOf = (a) => `${TITLE[a.verdict.level]}: your ${a.marketName.replace(/ market$/i, '')} loan on Kamino`;
 const short = (a) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 
 /** Which markets a wallet borrows in: all markets the first time, then only those. */
@@ -131,7 +133,8 @@ async function pass(n) {
 
   // Read every position, four wallets at a time: watched wallets first, then the fleet.
   const positions = [];
-  const wallets = [...Object.keys(S.watched).map((w) => [w, S.watched[w], true]), ...Object.keys(S.fleet).map((w) => [w, S.fleet[w], false])];
+  const wallets = [...Object.keys(S.watched).map((w) => [w, S.watched[w], true]), ...Object.keys(S.fleet).filter((w) => !S.watched[w]).map((w) => [w, S.fleet[w], false])];
+  const seenObl = new Set();
   const read = async ([wallet, entry, watched]) => {
     let borrows = false;
     for (const market of await locate(wallet, entry)) {
@@ -141,6 +144,8 @@ async function pass(n) {
         for (const o of await obligations(market, wallet)) {
           if (!(Number(o.refreshedStats?.userTotalBorrow) > 1)) continue;
           borrows = true;
+          if (seenObl.has(o.obligationAddress)) continue;
+          seenObl.add(o.obligationAddress);
           positions.push({ pos: toPosition(o, mk, mk.terms), watched });
         }
       } catch (e) { console.warn(`  ${short(wallet)} ${mk.name}: ${e.message}`); borrows = true; }
@@ -165,7 +170,7 @@ async function pass(n) {
     const mine = assessed.filter((a) => a.owner === wallet);
     for (const a of mine) {
       const note = write(a);
-      for (const topic of w.fresh) await push(topic, { title: `Kamino loan: ${a.verdict.level}`, text: note.text, level: a.verdict.level, click: `${SITE}#w=${a.owner}&o=${a.obligation}` }).catch((e) => console.warn('push', e.message));
+      for (const topic of w.fresh) await push(topic, { title: titleOf(a), text: note.text, level: a.verdict.level, click: `${SITE}#w=${a.owner}&o=${a.obligation}` }).catch((e) => console.warn('push', e.message));
       log({ kind: 'level', obligation: a.obligation, owner: a.owner, market: a.marketName, from: null, to: a.verdict.level, note: note.text, cushion: a.cushion, debtUsd: a.debtUsd, watched: true, first: true });
       S.levels[a.obligation] = a.verdict.level;
     }
@@ -188,7 +193,7 @@ async function pass(n) {
     const click = `${SITE}#w=${a.owner}&o=${a.obligation}`;
     log({ kind: 'level', obligation: a.obligation, owner: a.owner, market: a.marketName, from: was ?? null, to: now, note: note.text, cushion: a.cushion, debtUsd: a.debtUsd, watched: a.watched });
     for (const topic of S.watched[a.owner]?.topics ?? []) {
-      try { await push(topic, { title: `Kamino loan: ${now}`, text: note.text, level: now, click }); } catch (e) { console.warn('push', e.message); }
+      try { await push(topic, { title: titleOf(a), text: note.text, level: now, click }); } catch (e) { console.warn('push', e.message); }
     }
   }
 
