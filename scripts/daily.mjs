@@ -7,7 +7,9 @@ import { markets, terms, oraclePrices } from './kamino.mjs';
 
 const FORCE = !!process.env.FORCE_DAILY;
 const prev = await readJson('data/markets.json', null);
-if (prev && !FORCE && Date.now() - Date.parse(prev.updated) < 20 * 3600_000) { console.log('daily data is fresh'); process.exit(0); }
+const prevH = await readJson('data/history.json', null);
+const fresh = (x) => x && Date.now() - Date.parse(x.updated) < 20 * 3600_000;
+if (!FORCE && fresh(prev) && fresh(prevH) && Object.keys(prevH.series ?? {}).length > 10) { console.log('daily data is fresh'); process.exit(0); }
 
 // 1. Markets with debt in them, and their terms.
 const all = (await markets()).filter((m) => m.borrowUsd > 50_000);
