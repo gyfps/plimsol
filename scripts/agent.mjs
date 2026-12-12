@@ -8,7 +8,7 @@
 //   node scripts/agent.mjs --loop 340      keep going for 340 minutes (the Actions job)
 
 import { CG, GT, get, rpc, readJson, writeJson, sleep } from './lib.mjs';
-import { KLEND, obligations, toPosition, oraclePrices } from './kamino.mjs';
+import { KLEND, obligations, toPosition, oraclePrices, buildTx } from './kamino.mjs';
 import { assess } from './assess.mjs';
 import { LEVELS, isStable } from './risk.mjs';
 import { write, push } from './note.mjs';
@@ -160,6 +160,33 @@ async function pass(n) {
       try { await push(topic, { title: `Kamino loan: ${now}`, text: note.text, level: now, click }); } catch (e) { console.warn('push', e.message); }
     }
   }
+
+  // Rescue transactions, built now by Kamino's API for each owner to sign later. Browsers cannot
+  // call that API (no CORS), so the agent prepares them; the page refreshes the blockhash.
+  const TX = await readJson('data/tx.json', {});
+  const keep = new Set();
+  for (const [i, a] of assessed.entries()) {
+    if (a.verdict.level === 'calm' || (!a.watched && i >= 30) || Date.now() - started > (TICK_MIN - 0.5) * 60_000) continue;
+    keep.add(a.obligation);
+    const prev = TX[a.obligation];
+    const entry = { built: new Date().toISOString(), owner: a.owner, market: a.market };
+    for (const [kind, opt, legs] of [['repay', a.rescue.repay[0], a.borrows], ['deposit', a.rescue.deposit[0], a.deposits]]) {
+      if (!opt) continue;
+      const leg = legs.find((x) => x.mint === opt.mint);
+      const px = live[opt.mint]?.usd ?? oracle[opt.mint]?.usd;
+      if (!leg || !px) continue;
+      const amount = Number(((opt.usd / px) * 1.01).toPrecision(6));
+      const same = prev?.[kind] && prev[kind].reserve === leg.reserve && Math.abs(prev[kind].amount / amount - 1) < 0.02 && Date.now() - Date.parse(prev.built) < 6 * 3600_000;
+      if (same) { entry[kind] = prev[kind]; continue; }
+      try {
+        const tx = await buildTx(kind, { wallet: a.owner, market: a.market, reserve: leg.reserve, amount });
+        entry[kind] = { reserve: leg.reserve, mint: opt.mint, symbol: opt.symbol, amount, usd: opt.usd, tx };
+      } catch (e) { console.warn(`  ${kind} tx ${short(a.owner)}: ${e.message}`); }
+    }
+    if (entry.repay || entry.deposit) TX[a.obligation] = entry;
+  }
+  for (const k of Object.keys(TX)) if (!keep.has(k)) delete TX[k];
+  await writeJson('data/tx.json', TX);
 
   S.updated = new Date().toISOString();
   S.passes = (S.passes ?? 0) + 1;

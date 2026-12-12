@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Wallet as StdWallet } from '@wallet-standard/base';
 import { LEVEL_NAME, loadBoard, loadHistory, loadLog, loadMarkets, type Assessment, type Board, type History, type LogEvent, type Markets } from './lib/data';
-import { checkWallet } from './lib/check';
+import { checkWallet, loadPrepared, type Prepared } from './lib/check';
 import { connect, disconnect, onWallets, type Connected } from './lib/wallet';
 import { Logo, Mark } from './ui/Logo';
 import { Gauge } from './ui/Gauge';
@@ -26,12 +26,14 @@ export default function App() {
   const [loans, setLoans] = useState<{ wallet: string; list?: Assessment[]; err?: string; progress?: [number, number] } | null>(null);
   const [wallets, setWallets] = useState<StdWallet[]>([]);
   const [conn, setConn] = useState<Connected | null>(null);
+  const [prepared, setPrepared] = useState<Record<string, Prepared>>({});
 
   useEffect(() => {
     loadBoard().then(setBoard).catch((e) => setErr(String(e.message ?? e)));
     loadLog().then((l) => setLog(l.events));
     loadMarkets().then(setM).catch((e) => setErr(String(e.message ?? e)));
     loadHistory().then(setH).catch(() => setH({ updated: '', series: {} }));
+    loadPrepared().then(setPrepared);
     const t = setInterval(() => { loadBoard().then(setBoard).catch(() => {}); loadLog().then((l) => setLog(l.events)); }, 120_000);
     return () => clearInterval(t);
   }, []);
@@ -116,7 +118,7 @@ export default function App() {
           {!current?.list && !current?.err && <p className="muted">Reading {current?.progress ? `market ${current.progress[0]} of ${current.progress[1]}` : 'Kamino'}…</p>}
           {current?.err && <p className="bad">{current.err}</p>}
           {current?.list && (current.list.length
-            ? <>{current.list.map((a) => <Loan key={a.obligation} a={a} conn={conn} />)}<Watch wallet={wallet} /></>
+            ? <>{current.list.map((a) => <Loan key={a.obligation} a={a} conn={conn} prepared={prepared[a.obligation]} />)}<Watch wallet={wallet} /></>
             : <p>No open Kamino Lend borrowing in this wallet. <button className="ghost" onClick={() => { setWallet(''); setInput(''); history.replaceState(null, '', location.pathname); }}>Clear</button></p>)}
         </section>
       )}

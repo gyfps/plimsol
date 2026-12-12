@@ -1,7 +1,7 @@
 // Checking a wallet in the browser with the agent's own code: Kamino obligations, CoinGecko
 // prices now, the agent's year of CoinGecko history, and the same assessment.
 
-import { obligations, oraclePrices, toPosition, buildTx } from '../../../scripts/kamino.mjs';
+import { obligations, oraclePrices, toPosition } from '../../../scripts/kamino.mjs';
 import { assess } from '../../../scripts/assess.mjs';
 import { isStable } from '../../../scripts/risk.mjs';
 import type { Assessment, Board, History, Markets } from './data';
@@ -50,8 +50,6 @@ export async function checkWallet(wallet: string, M: Markets, H: History, board:
     .sort((a, b) => a.cushion - b.cushion);
 }
 
-/** Kamino builds the transaction; the connected wallet signs it; any public RPC sends it. */
-export { buildTx };
 
 export async function send(signedB64: string): Promise<string> {
   let last: unknown;
@@ -79,3 +77,37 @@ export async function confirm(sig: string, timeoutMs = 60_000): Promise<'confirm
   }
   return 'unknown';
 }
+
+/**
+ * A transaction Kamino built earlier, made signable now: its recent blockhash is replaced with a
+ * fresh one. Nothing else changes, and nothing is signed yet, so the swap is safe.
+ */
+export async function withFreshBlockhash(txB64: string): Promise<Uint8Array> {
+  const tx = Uint8Array.from(atob(txB64), (c) => c.charCodeAt(0));
+  const r = await fetch(RPCS[0], { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getLatestBlockhash', params: [{ commitment: 'confirmed' }] }) });
+  const hash = base58(( await r.json()).result.value.blockhash);
+  const cu16 = (at: number): [number, number] => { let v = 0, s = 0, i = at; for (;;) { const b = tx[i++]; v |= (b & 0x7f) << s; if (!(b & 0x80)) return [v, i]; s += 7; } };
+  let [sigs, o] = cu16(0);
+  o += sigs * 64;
+  if (tx[o] & 0x80) o += 1; // versioned message
+  o += 3; // header
+  const [keys, k] = cu16(o);
+  const at = k + keys * 32;
+  tx.set(hash, at);
+  return tx;
+}
+
+const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function base58(s: string): Uint8Array {
+  let n = 0n;
+  for (const c of s) n = n * 58n + BigInt(ALPHABET.indexOf(c));
+  const out = new Uint8Array(32);
+  for (let i = 31; i >= 0; i--) { out[i] = Number(n & 255n); n >>= 8n; }
+  return out;
+}
+
+export interface Prepared { built: string; owner: string; market: string; repay?: Leg; deposit?: Leg }
+interface Leg { reserve: string; mint: string; symbol: string; amount: number; usd: number; tx: string }
+export const loadPrepared = async (): Promise<Record<string, Prepared>> => {
+  try { return await (await fetch(`https://raw.githubusercontent.com/gyfps/plimsol/main/data/tx.json?t=${Math.floor(Date.now() / 60_000)}`)).json(); } catch { return {}; }
+};

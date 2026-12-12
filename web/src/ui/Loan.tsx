@@ -5,8 +5,8 @@
 import { useState } from 'react';
 import { LEVEL_NAME, type Assessment } from '../lib/data';
 import { Gauge } from './Gauge';
-import { buildTx, confirm, send } from '../lib/check';
-import { b64ToBytes, bytesToB64, signAll, type Connected } from '../lib/wallet';
+import { confirm, send, withFreshBlockhash, type Prepared } from '../lib/check';
+import { bytesToB64, signAll, type Connected } from '../lib/wallet';
 import { template } from '../../../scripts/note.mjs';
 
 const pct = (x: number | null | undefined, d = 1) => (x == null || !isFinite(x) ? '—' : `${(x * 100).toFixed(d)}%`);
@@ -14,7 +14,7 @@ const usd = (x: number) => (x >= 1e6 ? `$${(x / 1e6).toFixed(2)}M` : x >= 1e4 ? 
 const price = (x: number) => (x >= 100 ? `$${x.toFixed(2)}` : x >= 1 ? `$${x.toFixed(3)}` : `$${x.toPrecision(4)}`);
 const date = (day: number) => new Date(day * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-export function Loan({ a, conn }: { a: Assessment; conn: Connected | null }) {
+export function Loan({ a, conn, prepared }: { a: Assessment; conn: Connected | null; prepared?: Prepared }) {
   const legs = (xs: Assessment['deposits']) => xs.map((x) => `${usd(x.usd)} ${x.symbol}`).join(' + ');
   const gaps = a.oracle.filter((o) => o.gap != null && Math.abs(o.gap) > 0.005);
   return (
@@ -44,55 +44,53 @@ export function Loan({ a, conn }: { a: Assessment; conn: Connected | null }) {
           <dd>{gaps.length ? gaps.map((o) => <span key={o.mint} className="bad">{o.symbol}: Kamino {price(o.kamino!)} vs CoinGecko {price(o.coingecko!)} ({o.gap! > 0 ? '+' : ''}{pct(o.gap, 2)}). </span>)
             : 'Kamino\'s oracle agrees with CoinGecko within 0.5% on every asset.'}</dd>
         </dl>
-        <Rescue a={a} conn={conn} />
+        <Rescue a={a} conn={conn} prepared={prepared} />
       </div>
     </article>
   );
 }
 
-function Rescue({ a, conn }: { a: Assessment; conn: Connected | null }) {
-  const [state, setState] = useState<{ step: 'idle' | 'building' | 'signing' | 'sending' | 'done' | 'error'; msg?: string; sig?: string }>({ step: 'idle' });
-  const options = [
-    ...a.rescue.repay.slice(0, 2).map((r) => ({ kind: 'repay' as const, ...r, reserve: a.borrows.find((b) => b.mint === r.mint)!.reserve })),
-    ...a.rescue.deposit.slice(0, 1).map((d) => ({ kind: 'deposit' as const, all: false, ...d, reserve: a.deposits.find((x) => x.mint === d.mint)!.reserve })),
-  ];
+function Rescue({ a, conn, prepared }: { a: Assessment; conn: Connected | null; prepared?: Prepared }) {
+  const [state, setState] = useState<{ step: 'idle' | 'signing' | 'sending' | 'done' | 'error'; msg?: string; sig?: string }>({ step: 'idle' });
   const owner = conn?.address === a.owner;
-  const go = async (o: (typeof options)[number]) => {
+  const opts = [
+    a.rescue.repay[0] && { kind: 'repay' as const, ...a.rescue.repay[0], ready: prepared?.repay },
+    a.rescue.deposit[0] && { kind: 'deposit' as const, all: false, ...a.rescue.deposit[0], ready: prepared?.deposit },
+  ].filter(Boolean) as { kind: 'repay' | 'deposit'; symbol: string; usd: number; all: boolean; ready?: Prepared['repay'] }[];
+  const go = async (txB64: string) => {
     if (!conn) return;
     try {
-      setState({ step: 'building' });
-      const legs = o.kind === 'repay' ? a.borrows : a.deposits;
-      const leg = legs.find((x) => x.mint === o.mint)!;
-      const px = a.lines.find((l) => l.mint === o.mint)?.price ?? a.oracle.find((x) => x.mint === o.mint)?.kamino ?? 1;
-      const amount = (o.usd / px) * 1.01; // a little over, prices move while you sign
-      const tx = await buildTx(o.kind, { wallet: conn.address, market: a.market, reserve: leg.reserve, amount: amount.toPrecision(8) });
       setState({ step: 'signing' });
-      const [signed] = await signAll(conn, [b64ToBytes(tx)]);
+      const tx = await withFreshBlockhash(txB64);
+      const [signed] = await signAll(conn, [tx]);
       setState({ step: 'sending' });
       const sig = await send(bytesToB64(signed));
       const c = await confirm(sig);
       setState({ step: c === 'failed' ? 'error' : 'done', sig, msg: c === 'failed' ? 'The transaction failed on chain.' : undefined });
     } catch (e) { setState({ step: 'error', msg: (e as Error).message }); }
   };
+  const built = prepared && new Date(prepared.built).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   return (
     <aside className="rescue">
       <h4>Rescue</h4>
-      {options.length ? (
+      {opts.length ? (
         <>
           <p className="small">Smallest change that would have kept this loan above the line through every week of the past year, with a 3% margin:</p>
           <ul>
-            {options.map((o) => (
-              <li key={o.kind + o.mint}>
-                <span>{o.kind === 'repay' ? 'Repay' : 'Add'} <b>{usd(o.usd)}</b> of {o.symbol}{o.kind === 'repay' && o.all ? ' (all of it)' : ''}</span>
-                {owner && <button onClick={() => go(o)} disabled={state.step !== 'idle' && state.step !== 'error' && state.step !== 'done'}>{o.kind === 'repay' ? 'Repay' : 'Add collateral'}</button>}
+            {opts.map((o) => (
+              <li key={o.kind}>
+                <span>{o.kind === 'repay' ? 'Repay' : 'Add'} <b>{usd(o.usd)}</b> of {o.symbol}{o.kind === 'repay' && o.all ? ' (all of it)' : ''}
+                  {o.ready && <small className="muted"> {o.ready.amount.toLocaleString('en-US', { maximumFractionDigits: 4 })} {o.ready.symbol}</small>}</span>
+                {o.ready && owner && <button onClick={() => go(o.ready!.tx)} disabled={state.step === 'signing' || state.step === 'sending'}>{o.kind === 'repay' ? 'Sign repayment' : 'Sign deposit'}</button>}
               </li>
             ))}
           </ul>
-          {!conn && <p className="small muted">Connect the owner's wallet to sign it. Kamino builds the transaction; Plimsol never holds keys.</p>}
-          {conn && !owner && <p className="small muted">The connected wallet does not own this loan.</p>}
+          {prepared
+            ? <p className="small muted">Built by Kamino's API for this wallet at {built}; the page puts a fresh blockhash on it and your wallet signs. Plimsol never holds a key.{!conn && ' Connect the owner\'s wallet to sign.'}{conn && !owner && ' The connected wallet does not own this loan.'}</p>
+            : <p className="small muted">The agent prepares the transaction for loans it watches. Have it watch this wallet below, or repay in <a href="https://app.kamino.finance" target="_blank" rel="noreferrer">Kamino</a>.</p>}
           {state.step !== 'idle' && (
             <p className={`small ${state.step === 'error' ? 'bad' : ''}`}>
-              {{ building: 'Kamino is building the transaction…', signing: 'Waiting for your wallet…', sending: 'Sending to Solana…', done: 'Done.', error: state.msg ?? 'Something went wrong.' }[state.step]}
+              {{ signing: 'Waiting for your wallet…', sending: 'Sending to Solana…', done: 'Done.', error: state.msg ?? 'Something went wrong.' }[state.step]}
               {state.sig && <> <a href={`https://solscan.io/tx/${state.sig}`} target="_blank" rel="noreferrer">View the transaction</a></>}
             </p>
           )}
