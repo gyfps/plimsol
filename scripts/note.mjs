@@ -19,7 +19,7 @@ export function facts(a) {
   if (a.day1) Object.assign(f, { one_day_windows: String(a.day1.windows), one_day_liquidations: String(a.day1.liquidated) });
   if (a.week) Object.assign(f, { seven_day_windows: String(a.week.windows), seven_day_liquidations: String(a.week.liquidated) });
   const rep = a.rescue.repay[0], dep = a.rescue.deposit[0];
-  if (rep) Object.assign(f, { repay_asset: rep.symbol, repay_usd: usd(rep.usd) });
+  if (rep) Object.assign(f, { repay_asset: rep.symbol, repay_usd: usd(rep.usd), repay_all: !!rep.all });
   if (dep) Object.assign(f, { deposit_asset: dep.symbol, deposit_usd: usd(dep.usd) });
   return f;
 }
@@ -38,7 +38,7 @@ export function template(a) {
   if (f.asset) parts.push(`${f.asset} at ${f.price_now}; liquidation at ${f.liquidation_price}, ${f.move_to_liquidation} away.`);
   else parts.push(`Collateral can lose ${f.cushion} against the debt before liquidation.`);
   if (f.seven_day_windows) parts.push(`${f.seven_day_liquidations} of the last ${f.seven_day_windows} seven-day moves would have liquidated it.`);
-  if (a.verdict.level !== 'calm' && f.repay_usd) parts.push(`Repaying ${f.repay_usd} of ${f.repay_asset} would have survived all of them.`);
+  if (a.verdict.level !== 'calm' && f.repay_usd) parts.push(f.repay_all ? `Repaying all ${f.repay_usd} of its ${f.repay_asset} debt would have survived all of them.` : `Repaying ${f.repay_usd} of ${f.repay_asset} would have survived all of them.`);
   return parts.join(' ');
 }
 
