@@ -11,7 +11,7 @@ import { template } from '../../../scripts/note.mjs';
 
 const pct = (x: number | null | undefined, d = 1) => (x == null || !isFinite(x) ? '—' : `${(x * 100).toFixed(d)}%`);
 const usd = (x: number) => (x >= 1e6 ? `$${(x / 1e6).toFixed(2)}M` : x >= 1e4 ? `$${(x / 1e3).toFixed(1)}k` : `$${x.toLocaleString('en-US', { maximumFractionDigits: x < 100 ? 2 : 0 })}`);
-const price = (x: number) => (x >= 100 ? `$${x.toFixed(2)}` : x >= 1 ? `$${x.toFixed(3)}` : `$${x.toPrecision(4)}`);
+const price = (x: number) => (x >= 1000 ? `$${Math.round(x).toLocaleString('en-US')}` : x >= 1 ? `$${x.toFixed(2)}` : `$${x.toPrecision(3)}`);
 const date = (day: number) => new Date(day * 86_400_000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function Loan({ a, conn, prepared }: { a: Assessment; conn: Connected | null; prepared?: Prepared }) {
@@ -22,7 +22,7 @@ export function Loan({ a, conn, prepared }: { a: Assessment; conn: Connected | n
       <header className="loan-head">
         <div>
           <h3>{legs(a.deposits)} <span className="against">against</span> {legs(a.borrows)}</h3>
-          <p className="sub">{a.marketName} market, {a.kind?.toLowerCase() ?? 'vanilla'} position, obligation{' '}
+          <p className="sub">{a.marketName}{/market$/i.test(a.marketName) ? '' : ' market'}, {a.kind?.toLowerCase() ?? 'vanilla'} position, obligation{' '}
             <a href={`https://solscan.io/account/${a.obligation}`} target="_blank" rel="noreferrer">{a.obligation.slice(0, 4)}…{a.obligation.slice(-4)}</a></p>
         </div>
         <span className={`level ${a.verdict.level}`}>{LEVEL_NAME[a.verdict.level]}</span>

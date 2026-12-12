@@ -2,7 +2,7 @@
 // out: any number in a note that is not one of those facts stops it.
 
 const pct = (x, d = 1) => `${(x * 100).toFixed(d)}%`;
-const usd = (x) => (x >= 1e6 ? `$${(x / 1e6).toFixed(2)}M` : x >= 1e4 ? `$${Math.round(x / 1e3)}k` : `$${Math.round(x).toLocaleString('en-US')}`);
+const usd = (x) => (x >= 1e6 ? `$${(x / 1e6).toFixed(2)}M` : x >= 1e4 ? `$${(x / 1e3).toFixed(1)}k` : `$${Math.round(x).toLocaleString('en-US')}`);
 const money = (x) => (x >= 100 ? `$${Math.round(x).toLocaleString('en-US')}` : x >= 1 ? `$${x.toFixed(2)}` : `$${x.toPrecision(3)}`);
 
 /** The facts a note may use, already formatted the way they may appear. */

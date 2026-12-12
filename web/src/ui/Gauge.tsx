@@ -12,7 +12,7 @@ export function Gauge({ a, compact = false }: { a: Assessment; compact?: boolean
   const d1 = a.day1 ? 1 / a.day1.worst.health : null;
   const wk = a.week ? 1 / a.week.worst.health : null;
   const hi = Math.max(1.25, Math.min(2, Math.max(now, d1 ?? 0, wk ?? 0) + 0.08));
-  const W = 720, L = 12, R = 12, H = compact ? 46 : 70, y = compact ? 22 : 46;
+  const W = 720, L = 12, R = 12, H = compact ? 46 : 56, y = compact ? 22 : 28;
   const x = (v: number) => L + (Math.min(v, hi) / hi) * (W - L - R);
   const marks = [
     wk != null && { v: wk, label: `Worst week of the past year: ${pct(wk)} (from ${date(a.week!.worst.day)})`, cls: 'm-week' },
@@ -32,7 +32,6 @@ export function Gauge({ a, compact = false }: { a: Assessment; compact?: boolean
       <rect x={L} y={y - 5} width={Math.max(0, x(now) - L)} height={10} className="fill" />
       {/* the load line itself */}
       <line x1={x(1)} x2={x(1)} y1={y - (compact ? 16 : 26)} y2={y + (compact ? 16 : 26)} className="line" />
-      {!compact && <text x={x(1)} y={y - 32} textAnchor="middle" className="g-line">liquidation</text>}
       {marks.map((m) => (
         <g key={m.cls} className={m.cls}>
           <line x1={x(m.v)} x2={x(m.v)} y1={y - 9} y2={y + 9} />
@@ -43,6 +42,7 @@ export function Gauge({ a, compact = false }: { a: Assessment; compact?: boolean
   if (compact) return svg;
   return (
     <figure className="gauge-fig">
+      <span className="g-line" style={{ left: `${(x(1) / W) * 100}%` }}>liquidation line</span>
       {svg}
       <figcaption className="gauge-key">
         {[...marks].reverse().map((m) => <span key={m.cls} className={m.cls}><i />{m.label}</span>)}

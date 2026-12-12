@@ -22,7 +22,7 @@ export function Watch({ wallet }: { wallet: string }) {
     } catch { setState('error'); }
   };
   return (
-    <section className="watch" id="watch">
+    <section className="watch-box" id="watch">
       <h3>Have the agent watch this wallet</h3>
       <ol>
         <li>Install <a href="https://ntfy.sh" target="_blank" rel="noreferrer">ntfy</a> on your phone (free, no account), or keep{' '}
