@@ -71,8 +71,6 @@ const card = (html) => page.evaluate((h) => {
 }, html);
 const wait = (ms) => page.waitForTimeout(ms);
 const scrollTo = (sel, block = 'start') => page.evaluate(([s, b]) => document.querySelector(s)?.scrollIntoView({ behavior: 'smooth', block: b }), [sel, block]);
-const scrollBy = (y) => page.evaluate((dy) => window.scrollBy({ top: dy, behavior: 'smooth' }), y);
-const text = (sel) => page.locator(sel).first().innerText().catch(() => '');
 
 
 const DEMO_TOPIC = process.env.DEMO_TOPIC || '';

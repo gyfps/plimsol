@@ -54,18 +54,16 @@ await step('checks a real wallet in the browser', async () => {
   await page.locator('.loan').first().screenshot({ path: `${out}/2-loan.png` });
 });
 
-await step('Kamino builds the rescue transaction for the owner', async () => {
-  const a = await page.evaluate(async (w) => {
-    const b = await (await fetch('https://raw.githubusercontent.com/gyfps/plimsol/main/data/board.json')).json();
-    return b.loans.find((l) => l.owner === w);
-  }, owner);
-  const leg = a.borrows[0];
-  const r = await page.evaluate(async ({ w, m, res }) => {
-    const x = await fetch('https://api.kamino.finance/ktx/klend/repay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ wallet: w, market: m, reserve: res, amount: '0.01' }) });
-    const j = await x.json();
-    return { status: x.status, len: (j.transaction ?? '').length };
-  }, { w: owner, m: a.market, res: leg.reserve });
-  if (r.status !== 200 || r.len < 200) throw new Error(`ktx ${r.status} ${r.len}`);
+await step('the agent has Kamino rescue transactions ready, and a fresh blockhash fits them', async () => {
+  const r = await page.evaluate(async () => {
+    const t = await (await fetch('https://raw.githubusercontent.com/gyfps/plimsol/main/data/tx.json')).json();
+    const ready = Object.values(t).flatMap((x) => [x.repay, x.deposit]).filter((x) => x?.tx);
+    const rpc = async (method, params) => (await (await fetch('https://solana-rpc.publicnode.com', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
+    const sim = ready[0] ? await rpc('simulateTransaction', [ready[0].tx, { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true }]) : null;
+    return { n: ready.length, ran: sim ? (sim.value.logs ?? []).some((l) => l.includes('KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD invoke')) : false };
+  });
+  if (!r.n) throw new Error('no prepared rescue transactions');
+  if (!r.ran) throw new Error('prepared transaction did not reach Kamino Lend in simulation');
 });
 
 await step('has the watch sign-up and the log', async () => {
