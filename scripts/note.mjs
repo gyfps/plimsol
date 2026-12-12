@@ -4,12 +4,12 @@
 
 const pct = (x, d = 1) => `${(x * 100).toFixed(d)}%`;
 const usd = (x) => (x >= 1e6 ? `$${(x / 1e6).toFixed(2)}M` : x >= 1e4 ? `$${Math.round(x / 1e3)}k` : `$${Math.round(x).toLocaleString('en-US')}`);
-const money = (x) => (x >= 100 ? `$${x.toFixed(0)}` : x >= 1 ? `$${x.toFixed(2)}` : `$${x.toPrecision(3)}`);
+const money = (x) => (x >= 100 ? `$${Math.round(x).toLocaleString('en-US')}` : x >= 1 ? `$${x.toFixed(2)}` : `$${x.toPrecision(3)}`);
 
 /** The facts a note may use, already formatted the way they may appear. */
 export function facts(a) {
   const f = {
-    loan: `${a.marketName} market`,
+    loan: a.marketName,
     collateral: usd(a.collateralUsd), debt: usd(a.debtUsd),
     level: a.verdict.level, reason: a.verdict.why,
     cushion: pct(a.cushion), health: a.health?.toFixed(3),
@@ -28,11 +28,12 @@ export function facts(a) {
 /** The agent's own wording, used whenever the model is unavailable or fails the check. */
 export function template(a) {
   const f = facts(a);
+  const on = `Your loan on ${f.loan}`;
   const head = {
-    liquidatable: `Your ${f.loan} loan can be liquidated now.`,
-    act: `Your ${f.loan} loan is close to its liquidation line.`,
-    watch: `Your ${f.loan} loan is within reach of a bad week.`,
-    calm: `Your ${f.loan} loan is clear of its liquidation line.`,
+    liquidatable: `${on} can be liquidated now.`,
+    act: a.day1?.liquidated ? `${on} is one bad day from liquidation.` : `${on} has only ${f.cushion} of cushion left.`,
+    watch: a.week?.liquidated ? `${on} is within reach of a bad week.` : `${on} has ${f.cushion} of cushion left.`,
+    calm: `${on} is clear of its liquidation line.`,
   }[a.verdict.level];
   const parts = [head];
   if (f.asset) parts.push(`${f.asset} at ${f.price_now}; liquidation at ${f.liquidation_price}, ${f.move_to_liquidation} away.`);
@@ -72,15 +73,15 @@ export async function write(a, { token = process.env.GITHUB_TOKEN, model = proce
         ],
       }),
     });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 120)}`);
     const text = (await r.json()).choices?.[0]?.message?.content?.trim();
     if (!text) throw new Error('empty reply');
     const g = grounded(text, f);
-    if (!g.ok) { console.warn(`  model note rejected, unsupported numbers: ${g.bad.join(' ')}`); return { ...fallback, rejected: text }; }
+    if (!g.ok) { console.warn(`  model note rejected, unsupported numbers: ${g.bad.join(' ')}`); return { ...fallback, why: `unsupported numbers ${g.bad.join(' ')}`, rejected: text }; }
     return { text, by: 'model' };
   } catch (e) {
     console.warn(`  model unavailable (${e.message}); template note`);
-    return fallback;
+    return { ...fallback, why: e.message };
   }
 }
 
