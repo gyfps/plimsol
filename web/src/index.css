@@ -70,6 +70,13 @@ button.ghost:hover { box-shadow: inset 0 0 0 1px var(--ink); }
 .gauge .m-day text { fill: var(--sol-a); }
 .gauge .m-week line { stroke: var(--act); stroke-width: 2.5; stroke-dasharray: 3 2; }
 .gauge .m-week text { fill: var(--act); }
+.gauge-fig { margin: 0; }
+.gauge-key { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 2px; font-size: 13.5px; color: var(--ink-2); }
+.gauge-key span { display: inline-flex; align-items: center; gap: 8px; }
+.gauge-key i { display: inline-block; width: 3px; height: 15px; background: var(--ink); }
+.gauge-key .m-now { color: var(--ink); font-weight: 600; }
+.gauge-key .m-day i { background: var(--sol-a); }
+.gauge-key .m-week i { background: repeating-linear-gradient(var(--act) 0 3px, transparent 3px 5px); }
 
 /* Sections */
 .block { padding: 44px 0 4px; }

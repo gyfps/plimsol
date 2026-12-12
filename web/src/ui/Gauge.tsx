@@ -12,14 +12,14 @@ export function Gauge({ a, compact = false }: { a: Assessment; compact?: boolean
   const d1 = a.day1 ? 1 / a.day1.worst.health : null;
   const wk = a.week ? 1 / a.week.worst.health : null;
   const hi = Math.max(1.25, Math.min(2, Math.max(now, d1 ?? 0, wk ?? 0) + 0.08));
-  const W = 720, L = 12, R = 12, H = compact ? 46 : 92, y = compact ? 22 : 46;
+  const W = 720, L = 12, R = 12, H = compact ? 46 : 70, y = compact ? 22 : 46;
   const x = (v: number) => L + (Math.min(v, hi) / hi) * (W - L - R);
   const marks = [
-    wk != null && { v: wk, label: compact ? '' : `worst week (from ${date(a.week!.worst.day)})`, cls: 'm-week' },
-    d1 != null && { v: d1, label: compact ? '' : `worst day`, cls: 'm-day' },
-    { v: now, label: compact ? '' : `now ${pct(now)}`, cls: 'm-now' },
+    wk != null && { v: wk, label: `Worst week of the past year: ${pct(wk)} (from ${date(a.week!.worst.day)})`, cls: 'm-week' },
+    d1 != null && { v: d1, label: `Worst day: ${pct(d1)} (${date(a.day1!.worst.day)})`, cls: 'm-day' },
+    { v: now, label: `Now: ${pct(now)} of the limit`, cls: 'm-now' },
   ].filter(Boolean) as { v: number; label: string; cls: string }[];
-  return (
+  const svg = (
     <svg className={`gauge ${a.verdict.level}`} viewBox={`0 0 ${W} ${H}`} role="img"
       aria-label={`Debt uses ${pct(now)} of the liquidation limit; the worst day of the past year would take it to ${d1 ? pct(d1) : 'n/a'}, the worst week to ${wk ? pct(wk) : 'n/a'}.`}>
       <defs>
@@ -36,9 +36,17 @@ export function Gauge({ a, compact = false }: { a: Assessment; compact?: boolean
       {marks.map((m) => (
         <g key={m.cls} className={m.cls}>
           <line x1={x(m.v)} x2={x(m.v)} y1={y - 9} y2={y + 9} />
-          {m.label && <text x={Math.min(x(m.v), W - 4)} y={m.cls === 'm-now' ? y + 28 : y + (m.cls === 'm-day' ? 28 : 42)} textAnchor={x(m.v) > W - 150 ? 'end' : 'middle'}>{m.label}</text>}
         </g>
       ))}
     </svg>
+  );
+  if (compact) return svg;
+  return (
+    <figure className="gauge-fig">
+      {svg}
+      <figcaption className="gauge-key">
+        {[...marks].reverse().map((m) => <span key={m.cls} className={m.cls}><i />{m.label}</span>)}
+      </figcaption>
+    </figure>
   );
 }
