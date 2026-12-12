@@ -63,16 +63,20 @@ async function signups() {
 }
 
 /** New borrowers, found by reading recent Kamino Lend transactions on Solana. */
-async function discover(budget = 120) {
+async function discover(budget = 120, seconds = 90) {
+  const until = Date.now() + seconds * 1000;
   try {
     const sigs = (await rpc('getSignaturesForAddress', [KLEND, { limit: 400 }])).filter((s) => !s.err && !S.seen[s.signature]);
     let added = 0;
     for (const s of sigs.slice(0, budget)) {
+      if (Date.now() > until) break;
       S.seen[s.signature] = 1;
-      const tx = await rpc('getTransaction', [s.signature, { maxSupportedTransactionVersion: 0, encoding: 'json' }]).catch(() => null);
+      const tx = await rpc('getTransaction', [s.signature, { maxSupportedTransactionVersion: 1, encoding: 'json' }]).catch(() => null);
       const logs = (tx?.meta?.logMessages ?? []).join(' ');
       if (!/Instruction: (Borrow|Repay|Deposit|Withdraw)/.test(logs)) continue;
-      const signer = tx.transaction.message.accountKeys[0];
+      const msg = tx.transaction.message;
+      const signer = (msg.accountKeys ?? msg.staticAccountKeys)?.[0];
+      if (typeof signer !== 'string') continue;
       if (S.fleet[signer] || S.watched[signer]) continue;
       S.fleet[signer] = { found: new Date().toISOString() };
       added++;
@@ -106,6 +110,7 @@ async function pass(n) {
   const started = Date.now();
   await signups();
   if (n % 3 === 0) await discover();
+  console.log(`pass ${n}: ${Object.keys(S.watched).length} watched, ${Object.keys(S.fleet).length} in the fleet`);
 
   // Read every position: watched wallets first, then the fleet (largest debts kept).
   const positions = [];
@@ -207,7 +212,7 @@ let n = 0;
 do {
   const t = Date.now();
   try { await pass(n++); } catch (e) { console.error('pass failed:', e.message); }
-  if (process.env.COMMIT_EVERY && n % Number(process.env.COMMIT_EVERY) === 0) {
+  if (process.env.COMMIT_EVERY && (n === 1 || n % Number(process.env.COMMIT_EVERY) === 0)) {
     const { execSync } = await import('node:child_process');
     try { execSync('sh scripts/commit.sh', { stdio: 'inherit' }); } catch { /* next time */ }
   }

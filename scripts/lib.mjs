@@ -10,6 +10,10 @@ try {
   }
 } catch {}
 
+// Every request gives up after 30 s: a hung connection must never stall the agent's loop.
+const _fetch = globalThis.fetch;
+globalThis.fetch = (url, opts = {}) => _fetch(url, { signal: AbortSignal.timeout(30_000), ...opts });
+
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEY = (process.env.COINGECKO_API_KEY || '').trim();
 
@@ -71,6 +75,7 @@ export async function rpc(method, params) {
       const j = await r.json();
       if (!j.error) return j.result;
       console.warn(`  rpc ${method} @ ${new URL(url).host}: ${j.error.message}`);
+      if (!/rate|too many|timeout|busy|unavailable/i.test(j.error.message)) throw new Error(`rpc ${method}: ${j.error.message}`);
     } else console.warn(`  rpc ${method} @ ${new URL(url).host}: HTTP ${r?.status ?? 'network error'}`);
     await sleep(1500 * (i + 1));
   }
