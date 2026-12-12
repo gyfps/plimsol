@@ -72,10 +72,9 @@ async function discover(seconds = 75) {
   const marketSet = new Set(M.markets.map((m) => m.market));
   let added = 0;
   const take = async (sigs) => {
-    sigs = sigs.filter((s) => !s.err && !S.seen[s.signature]);
+    sigs = sigs.filter((s) => !s.err);
     for (let i = 0; i < sigs.length && Date.now() < until; i += 8) {
       const txs = await Promise.all(sigs.slice(i, i + 8).map((s) => {
-        S.seen[s.signature] = 1;
         return rpc('getTransaction', [s.signature, { maxSupportedTransactionVersion: 1, encoding: 'json' }]).catch(() => null);
       }));
       for (const tx of txs) {
@@ -94,14 +93,17 @@ async function discover(seconds = 75) {
     }
   };
   try {
-    await take(await rpc('getSignaturesForAddress', [KLEND, { limit: 1000 }]));
+    // newest first, down to where the last pass stopped
+    const fresh = await rpc('getSignaturesForAddress', [KLEND, { limit: 1000, ...(S.newest ? { until: S.newest } : {}) }]);
+    if (fresh.length) S.newest = fresh[0].signature;
+    await take(fresh);
     if (Date.now() < until) {
       const older = await rpc('getSignaturesForAddress', [KLEND, { limit: 1000, ...(S.back ? { before: S.back } : {}) }]);
       if (older.length) S.back = older[older.length - 1].signature;
       await take(older);
     }
   } catch (e) { console.warn('discover', e.message); }
-  const keys = Object.keys(S.seen); if (keys.length > 20000) for (const k of keys.slice(0, keys.length - 20000)) delete S.seen[k];
+  delete S.seen; // older state kept every signature read; the two cursors above replace it
   console.log(`  discovered ${added} borrowers (fleet ${Object.keys(S.fleet).length})`);
 }
 

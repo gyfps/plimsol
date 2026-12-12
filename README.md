@@ -70,6 +70,8 @@ attributes CoinGecko wherever its data appears. The agent runs on the keyless AP
 
 ![Watch](docs/3-watch.png)
 
+<img src="docs/4-phone.jpg" alt="The messages the agent sent to a watched wallet's ntfy channel" width="640">
+
 ## How it decides
 
 | Step | Rule |

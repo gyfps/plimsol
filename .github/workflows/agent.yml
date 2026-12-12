@@ -17,7 +17,7 @@ jobs:
     env:
       COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
       FORCE_DAILY: ${{ github.event.inputs.daily == 'true' && '1' || '' }}
-      COMMIT_EVERY: "3"
+      COMMIT_EVERY: "2"
       TICK_MIN: "5"
     steps:
       - run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
