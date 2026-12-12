@@ -1,0 +1,12 @@
+export const STABLES: Set<string>;
+export function isStable(mint: string): boolean;
+export function sides(p: any, mult?: Record<string, number>): { limit: number; debt: number };
+export function health(p: any, mult?: Record<string, number>): number;
+export function cushion(p: any): number;
+export function liquidationPrice(p: any, mint: string, price: number): number | null;
+export function align(series: Record<string, [number, number][]>, mints: string[]): { days: number[]; prices: Record<string, number[]> };
+export function replay(p: any, aligned: { days: number[]; prices: Record<string, number[]> }, h: number): any;
+export function rescue(p: any, rep: any, opts?: { margin?: number }): any;
+export const LEVELS: string[];
+export function verdict(p: any, day1: any, week: any): { level: string; why: string };
+export function oracleGap(a: number, b: number): number | null;

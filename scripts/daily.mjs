@@ -43,7 +43,7 @@ console.log(`${mints.length} assets, ${Object.values(assets).filter((a) => a.cg)
 
 await writeJson('data/markets.json', {
   updated: new Date().toISOString(),
-  markets: all.map((m) => ({ market: m.market, name: m.name, primary: m.primary, borrowUsd: round(m.borrowUsd, 0), reserves: m.reserves, terms: m.terms })),
+  markets: all.map((m) => ({ market: m.market, name: m.name, primary: m.primary, borrowUsd: Math.round(m.borrowUsd), reserves: m.reserves, terms: m.terms })),
   assets,
 });
 
