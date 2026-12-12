@@ -176,7 +176,12 @@ async function pass(n) {
   for (const a of assessed) {
     const was = S.levels[a.obligation];
     const now = a.verdict.level;
-    if (was === now) continue;
+    S.calmer ??= {};
+    if (was === now) { delete S.calmer[a.obligation]; continue; }
+    // Worse news goes out at once; better news only once it has held for two passes, so a loan
+    // sitting on a threshold does not ring the phone every five minutes.
+    if (was && LEVELS.indexOf(now) < LEVELS.indexOf(was) && (S.calmer[a.obligation] = (S.calmer[a.obligation] ?? 0) + 1) < 2) continue;
+    delete S.calmer[a.obligation];
     S.levels[a.obligation] = now;
     if (!was && !a.watched && now === 'calm') continue; // a new calm fleet loan is not news
     const note = write(a);
