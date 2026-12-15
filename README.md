@@ -19,6 +19,10 @@ owners do not have to:
 5. **Finds loans on its own** by reading Kamino transactions on Solana, so its public board always
    has real positions on it, and keeps a public log of every decision.
 
+**So far** (15 December 2026, 13:53 UTC): it has found 1,261 borrowers on its own and watches
+**1,411 live Kamino loans holding $112M of debt**: 230 at *act now*, 360 at *watch*, 821 *calm*, with 23 rescue
+transactions built and ready for their owners to sign. The numbers on the live page are from its latest pass.
+
 ![Home](docs/1-home.png)
 
 ## For judges: 60 seconds
@@ -37,6 +41,17 @@ owners do not have to:
 5. **What it did**: the agent's log, with the note it sent each time.
 
 ![A loan](docs/2-loan.png)
+
+## How it meets the judging criteria
+
+| Criterion | In Plimsol |
+|---|---|
+| Does real work, on its own | Runs around the clock in GitHub Actions with no one at the keyboard: discovers borrowers from Kamino transactions on Solana, reads 1,400+ loans every five minutes, decides a level for each, pushes alerts when a level changes and prepares the rescue transaction. Every call is in the public log. |
+| Grounded in data | Levels come from fixed rules over Kamino's own position data and a year of CoinGecko daily prices replayed on today's loan; every alert is written from the loan's facts and stopped if it carries a number that is not one of them. No language model makes a call. |
+| CoinGecko data at work | The year it replays (market_chart, daily), prices now (simple/price), Kamino's oracle checked against CoinGecko on every asset, GeckoTerminal for assets CoinGecko does not list. |
+| Execution | Runnable from this README (Node 22, no dependencies for the agent); 9 unit tests on the line, the replay, the rescue and the grounding check; an end-to-end run against the live page, including a simulation of a prepared rescue on mainnet. |
+| Solana integration | Kamino Lend on mainnet is the subject; on-chain discovery through the KLend program; one-signature rescues built by Kamino, refreshed with a new blockhash, signed by the owner's wallet and sent from the page. |
+| Design and demo | One bar shows the line, where the loan is, and where the worst day and week of the past year would take it; 2-minute demo linked above, including the real alerts the agent sent to a phone. |
 
 ## How CoinGecko's API is used
 
